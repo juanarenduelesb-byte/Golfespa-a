@@ -112,8 +112,8 @@ def site_data():
     s1 = t.index("};", s0)
     for m in re.finditer(r"\n\s*([a-z0-9]+):\[(.*)", t[s0:s1]):
         uni, body = m.group(1), m.group(2)
-        sched[uni] = [{"id": e[0], "n": e[1], "a": e[2], "b": e[3] or e[2]}
-                      for e in re.findall(r'E\("([^"]+)","([^"]*)","(\d{4}-\d\d-\d\d)","(\d{4}-\d\d-\d\d)?"', body)]
+        sched[uni] = [{"id": e[0], "n": e[1], "a": e[2], "b": e[3] or e[2], "loc": e[4]}
+                      for e in re.findall(r'E\("([^"]+)","([^"]*)","(\d{4}-\d\d-\d\d)","(\d{4}-\d\d-\d\d)?"(?:,"([^"]*)")?', body)]
     return pls, sched
 
 
@@ -201,23 +201,63 @@ def clippd_teams(tid):
     return out
 
 
-def match_event(sched_uni, extra_uni, t):
-    """Busca en el calendario de la universidad el torneo de Clippd (misma semana y nombre parecido)."""
+STOP_EV = {"invitational", "intercollegiate", "classic", "collegiate", "women", "womens", "championship",
+           "presented", "university", "tournament", "golf", "fall", "spring", "2026", "2027"}
+STOP_LOC = {"golf", "club", "country", "course", "resort", "links", "florida", "texas", "california"}
+
+
+def _w(txt, stop):
+    return {w for w in norm(txt or "") if len(w) > 3} - stop
+
+
+def match_event(sched_uni, extra_uni, t, skip=None):
+    """Busca en el calendario de la universidad el torneo de Clippd.
+    Coincide si es la misma semana con nombre o sede parecidos, o si el nombre es claramente
+    el mismo aunque la fecha del calendario manual esté desplazada (hasta 5 semanas)."""
     a = d(t["startDate"])
-    words = {w for w in norm(t["tournamentName"]) if len(w) > 3} - {"invitational", "intercollegiate", "classic", "collegiate", "women", "womens", "championship", "presented"}
+    words = _w(t["tournamentName"], STOP_EV)
+    loc = _w(" ".join(str(t.get(k) or "") for k in ("venue", "city", "loc")), STOP_LOC)
     best = None
     for e in sched_uni + extra_uni:
-        if e["id"] == "c" + t["tournamentId"]:
+        if e["id"] == skip:
+            continue
+        if e["id"] == "c" + str(t["tournamentId"]):
             return e["id"]
         gap = abs((d(e["a"]) - a).days)
-        if gap > 3:
+        if gap > 35:
             continue
-        overlap = len(words & set(norm(e["n"])))
-        score = overlap * 10 - gap
-        if overlap or gap == 0:
+        n_ov = len(words & _w(e["n"], STOP_EV))
+        l_ov = len(loc & _w(e.get("loc"), STOP_LOC))
+        ok = (gap <= 3 and (n_ov or l_ov or gap == 0)) or n_ov >= 2 or (n_ov and l_ov)
+        if ok:
+            score = n_ov * 10 + l_ov * 5 - gap
             if not best or score > best[0]:
                 best = (score, e["id"])
     return best[1] if best else None
+
+
+def merge_dups(sched, auto):
+    """Une torneos que Clippd creó aparte pero que ya estaban en el calendario manual."""
+    ev_auto = auto["ev"].get("ncaa", {})
+    for uni, lst in ev_auto.items():
+        for e in list(lst):
+            if not e["id"].startswith("c"):
+                continue
+            t = {"tournamentId": e["id"][1:], "tournamentName": e["n"], "startDate": e["a"], "loc": e.get("loc")}
+            tgt = match_event(sched.get(uni, []), [x for x in lst if not x["id"].startswith("c")], t, skip=e["id"])
+            if not tgt:
+                continue
+            lst.remove(e)
+            for pid, r in auto["res"]["ncaa"].items():
+                if e["id"] in r:
+                    r.setdefault(tgt, r.pop(e["id"]))
+            tm = auto.get("team", {}).get(uni, {})
+            if e["id"] in tm:
+                tm.setdefault(tgt, tm.pop(e["id"]))
+            man = next((x for x in sched.get(uni, []) if x["id"] == tgt), None)
+            if man and (man["a"], man["b"]) != (e["a"], e["b"]):
+                auto.setdefault("fix", {}).setdefault(uni, {})[tgt] = {"a": e["a"], "b": e["b"]}
+            log(f"  = {uni}: «{e['n']}» era el mismo torneo que {tgt}; unido")
 
 
 def run_clippd(cfg, pls, sched, auto, estado):
@@ -266,6 +306,9 @@ def run_clippd(cfg, pls, sched, auto, estado):
             ex = ev_auto.setdefault(uni, [])
             eid = known.get(pid) or match_event(sched.get(uni, []), ex, t)
             team_entry = schools.get(pid) in cs
+            man = next((x for x in sched.get(uni, []) if x["id"] == eid), None) if eid else None
+            if man and (man["a"], man["b"]) != (a, b):
+                auto.setdefault("fix", {}).setdefault(uni, {})[eid] = {"a": a, "b": b}
             if not eid:
                 eid = "c" + tid
                 ex.append({"id": eid, "n": t["tournamentName"], "a": a, "b": b, "loc": loc or "Sede por confirmar",
@@ -691,7 +734,7 @@ def main():
         auto.setdefault(k, v)
     auto["res"].setdefault("ncaa", {}); auto["res"].setdefault("nac", {})
     old_upd = auto.get("upd")
-    before = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl")}, sort_keys=True)
+    before = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl", "fix") if k in auto}, sort_keys=True)
     auto["errores"] = []
     pls, sched = site_data()
     # NCAA y Nacional no se mezclan nunca: una jugadora de la NCAA no puede figurar también en la lista nacional,
@@ -706,6 +749,7 @@ def main():
         del auto["res"]["nac"][pid]  # limpia resultados nacionales de quien no es nacional
     log(f"Web: {sum(p['mode']=='ncaa' for p in pls)} jugadoras NCAA, {sum(p['mode']=='nac' for p in pls)} nacionales, {len(sched)} calendarios de universidad")
 
+    merge_dups(sched, auto)
     for name, fn in [("Clippd", lambda: run_clippd(cfg, pls, sched, auto, estado)),
                      ("LET", lambda: run_let(cfg, pls, auto)),
                      ("WAGR", lambda: run_wagr(pls, auto)),
@@ -718,6 +762,7 @@ def main():
         except Exception as e:  # una fuente caída no tumba a las demás
             auto["errores"].append(f"{name}: {e}")
             log(f"::warning::{name} falló: {e}")
+    merge_dups(sched, auto)
 
     auto["upd"] = f"{TODAY.day} {MES[TODAY.month - 1]}"
     auto["rev"] = NOW.isoformat(timespec="seconds")
