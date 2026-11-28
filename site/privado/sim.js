@@ -19,21 +19,36 @@
   const coursePar = c => (c.pars && c.pars.length ? c.pars.reduce((a, b) => a + b, 0) : 3 * (c[3] | 0) + 4 * (c[4] | 0) + 5 * (c[5] | 0));
   const inRange = (d, o) => !d || ((!o.from || d >= o.from) && (!o.to || d <= o.to));
 
+  /* composición típica de pares según el par del campo (para vueltas de las que solo se sabe el total) */
+  const compOf = par => (par >= 73 ? { 3: 3, 4: 11, 5: 4 } : par === 72 ? { 3: 4, 4: 10, 5: 4 } : par === 71 ? { 3: 4, 4: 11, 5: 3 } : par === 70 ? { 3: 4, 4: 12, 5: 2 } : { 3: 5, 4: 12, 5: 1 });
+  /* ¿la vuelta es de este torneo? (mismo nombre y dentro de sus fechas) */
+  const isEvent = (r, ev) => !!ev && !!r.date && r.date >= ev.a && r.date <= ev.b && new RegExp(ev.re, "i").test(r.event || "");
   /* ---------- modelo de una jugadora ----------
-     o = { practice: peso de las vueltas de práctica (0 = no cuentan), halfLife: días (0 = todas pesan igual),
-           ref: fecha de referencia ISO para la recencia, from, to, lastN } */
+     rounds: vueltas con hoyos (Excel) y vueltas de las que solo se conoce el total (resultados públicos, pub: true).
+     o = { practice, halfLife, ref, from, to, lastN, groupPool: {3:[],4:[],5:[]} (hoyos de todo el grupo),
+           event: {re, a, b} (torneo para el que se elige), eventManual: [sobre el par…], course: {3,4,5} } */
   function model(rounds, o = {}) {
-    let use = (rounds || []).filter(r => r.complete && r.holes && r.holes.length >= 18 && (r.type === "Torneo" || o.practice > 0) && inRange(r.date, o))
+    let use = (rounds || []).filter(r => r.complete && ((r.holes && r.holes.length >= 18) || (r.pub && r.tp != null)) && (r.type === "Torneo" || o.practice > 0) && inRange(r.date, o))
       .slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    /* las vueltas del propio torneo no entran en el historial: se usan aparte para ajustar el nivel */
+    const evR = o.event ? use.filter(r => isEvent(r, o.event)) : [];
+    use = use.filter(r => !evR.includes(r));
     if (o.lastN > 0 && use.length > o.lastN) use = use.slice(-o.lastN);
     if (!use.length) return null;
     const pool = { 3: [], 4: [], 5: [] };
     const R = use.map(r => {
+      if (!r.holes) return { r, pub: true, by: null, tp: r.tp, par: r.par, comp: compOf(r.par) };
       const by = { 3: [], 4: [], 5: [] };
       r.holes.forEach(h => { if (by[h.par]) { by[h.par].push(h.sc - h.par); pool[h.par].push(h.sc - h.par); } });
-      return { r, by, tp: r.score - r.par, par: r.par };
+      return { r, by, tp: r.score - r.par, par: r.par, comp: { 3: by[3].length, 4: by[4].length, 5: by[5].length } };
     });
-    R.forEach(x => [3, 4, 5].forEach(t => { if (!x.by[t].length) x.by[t] = pool[t].length ? pool[t] : [t === 5 ? 0 : 0]; }));
+    /* reparto genérico de una buena amateur si el grupo aún no tiene ningún Excel con hoyos */
+    const DEF = { 3: [-1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2], 4: [-1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2], 5: [-1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 2] };
+    const gp0 = o.groupPool || {}, gp = { 3: gp0[3] && gp0[3].length ? gp0[3] : DEF[3], 4: gp0[4] && gp0[4].length ? gp0[4] : DEF[4], 5: gp0[5] && gp0[5].length ? gp0[5] : DEF[5] };
+    /* forma de sus hoyos: la suya si tiene bastantes; si no, la del grupo (el nivel lo fijan sus scores) */
+    const shapeArr = {}; [3, 4, 5].forEach(t => { shapeArr[t] = pool[t].length >= 40 ? pool[t] : pool[t].concat(gp[t]); });
+    R.forEach(x => { if (x.by) [3, 4, 5].forEach(t => { if (!x.by[t].length) x.by[t] = shapeArr[t]; }); });
+    const shape = {}; [3, 4, 5].forEach(t => (shape[t] = mean(shapeArr[t])));
     const ref = o.ref || use.reduce((m, r) => (r.date && r.date > m ? r.date : m), "");
     R.forEach(x => {
       const typeW = x.r.type === "Torneo" ? 1 : +o.practice || 0;
@@ -41,28 +56,50 @@
       x.w = typeW * (o.halfLife > 0 ? Math.pow(0.5, age / o.halfLife) : 1);
     });
     const W = R.reduce((s, x) => s + x.w, 0), W2 = R.reduce((s, x) => s + x.w * x.w, 0);
+    if (!(W > 0)) return null;
     const cum = new Float64Array(R.length); let acc = 0; R.forEach((x, i) => { acc += x.w / W; cum[i] = acc; }); cum[R.length - 1] = 1;
-    const meanT = {}; [3, 4, 5].forEach(t => { meanT[t] = R.reduce((s, x) => s + x.w * mean(x.by[t]), 0) / W; });
     const tps = R.map(x => x.tp), n = R.length;
     const sd = n >= 2 ? Math.sqrt(tps.reduce((s, v) => s + (v - mean(tps)) ** 2, 0) / (n - 1)) : null;
     /* dispersión con un poco de prudencia: con pocas vueltas se mezcla con 3 golpes (valor típico de una amateur de nivel) */
     const sdUse = Math.sqrt(((n - 1) * (sd || 0) ** 2 + 2 * 9) / (n + 1));
-    const effN = (W * W) / W2;
+    const effN = (W * W) / W2, levelSd = sdUse / Math.sqrt(effN);
+    const tpMean = R.reduce((s, x) => s + x.w * x.tp, 0) / W;
+    const cbar = {}; [3, 4, 5].forEach(t => (cbar[t] = R.reduce((s, x) => s + x.w * x.comp[t], 0) / W));
+    const expBase = c => tpMean + [3, 4, 5].reduce((s, t) => s + ((c[t] | 0) - cbar[t]) * shape[t], 0);
+    /* vueltas del torneo: a mano si se han escrito; si no, las de la web */
+    const evTps = o.eventManual && o.eventManual.length ? o.eventManual : evR.map(r => r.tp != null ? r.tp : r.score - r.par);
+    let shift = 0, ev = null;
+    if (evTps.length && o.course) {
+      const e0 = expBase(o.course), evMean = mean(evTps), w = levelSd ** 2 / (levelSd ** 2 + sdUse ** 2 / evTps.length);
+      shift = (evMean - e0) * w;
+      ev = { n: evTps.length, tps: evTps, mean: evMean, exp: e0, w, shift, src: o.eventManual && o.eventManual.length ? "manual" : "web", names: [...new Set(evR.map(r => r.event))] };
+    }
     return {
-      n, nT: R.filter(x => x.r.type === "Torneo").length, nP: R.filter(x => x.r.type !== "Torneo").length,
-      effN, R, cum, meanT, sd, sdUse, levelSd: sdUse / Math.sqrt(effN),
-      tpMean: R.reduce((s, x) => s + x.w * x.tp, 0) / W, parMean: mean(R.map(x => x.par)),
+      n, nT: R.filter(x => x.r.type === "Torneo").length, nP: R.filter(x => x.r.type !== "Torneo").length, nX: R.filter(x => !x.pub).length, nW: R.filter(x => x.pub).length,
+      effN, R, cum, shape, shapeArr, sd, sdUse, levelSd, shift, ev,
+      tpMean, parMean: mean(R.map(x => x.par)),
       recent: mean(tps.slice(-5)), recentN: Math.min(5, n), from: use[0].date, to: use[use.length - 1].date,
-      exp: c => [3, 4, 5].reduce((s, t) => s + (c[t] | 0) * meanT[t], 0),
+      exp: c => expBase(c) + shift, expBase,
     };
   }
 
   function pickRound(m, r) { const u = r(); const c = m.cum; let lo = 0, hi = c.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (c[mid] < u) lo = mid + 1; else hi = mid; } return m.R[lo]; }
   /* hoyos de una vuelta simulada en el campo de destino; off = desplazamiento de nivel (golpes por vuelta) */
   function genHoles(m, r, pars, off, out) {
-    const x = pickRound(m, r), p = Math.min(1, Math.abs(off) / pars.length), sg = off > 0 ? 1 : -1;
+    off += m.shift || 0;
+    const x = pickRound(m, r), H = pars.length;
+    const buf = out || new Int8Array(H);
     let s = 0;
-    for (let i = 0; i < pars.length; i++) { const a = x.by[pars[i]]; let d = a[(r() * a.length) | 0]; if (p && r() < p) d += sg; if (out) out[i] = d; s += d; }
+    if (x.by) for (let i = 0; i < H; i++) { const a = x.by[pars[i]]; const d = a[(r() * a.length) | 0]; buf[i] = d; s += d; }
+    else {
+      /* vuelta de la que solo se sabe el total: hoyos con su forma de juego, ajustados para que sumen lo que hizo */
+      let target = x.tp; for (let i = 0; i < H; i++) { const t = pars[i]; target += m.shape[t] / 1; } [3, 4, 5].forEach(t => (target -= x.comp[t] * m.shape[t]));
+      for (let i = 0; i < H; i++) { const a = m.shapeArr[pars[i]]; const d = a[(r() * a.length) | 0]; buf[i] = d; s += d; }
+      let D = Math.floor(target) + (r() < target - Math.floor(target) ? 1 : 0) - s, guard = 0;
+      while (D !== 0 && guard++ < 200) { const i = (r() * H) | 0; const sg = D > 0 ? 1 : -1; if (sg < 0 && buf[i] <= -2) continue; buf[i] += sg; s += sg; D -= sg; }
+    }
+    const p = Math.min(1, Math.abs(off) / H), sg = off > 0 ? 1 : -1;
+    if (p) for (let i = 0; i < H; i++) if (r() < p) { buf[i] += sg; s += sg; }
     return s;
   }
 
@@ -309,5 +346,5 @@
 
   G.GolfPair = { holeCounts, pooled, rates, foursomes, solo, fourball, soloD, fsHole };
 
-  G.GolfSim = { model, strokePlay, matchPlay, bestPairs, coursePars, coursePar, nCk, rng };
+  G.GolfSim = { isEvent, compOf, model, strokePlay, matchPlay, bestPairs, coursePars, coursePar, nCk, rng };
 })(typeof window !== "undefined" ? window : globalThis);

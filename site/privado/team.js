@@ -73,9 +73,28 @@ window.SelPages = function (C) {
     const modes = pool === "all" ? ["ncaa", "nac"] : [pool];
     return modes.flatMap(m => (J[m] || []).map(p => {
       const rs = (st.reports[m] || []).filter(r => r.pid === p.id).sort((a, b) => a.created - b.created);
-      return { key: m + ":" + p.id, mode: m, p, rs, group: groupOf(m, p) };
+      const key = m + ":" + p.id;
+      return { key, mode: m, p, rs, group: groupOf(m, p), pub: pubRounds(key, rs) };
     }));
   }
+  /* resultados públicos de la web (golpes por vuelta) como vueltas de las que solo se sabe el total.
+     Si ese torneo ya está en un Excel de la jugadora, manda el Excel (tiene el hoyo a hoyo) y no se cuenta dos veces. */
+  function pubRounds(key, rs) {
+    const list = (J.res && J.res[key]) || [];
+    if (!list.length) return [];
+    const xr = rs.length ? E.mergeRounds(rs).filter(r => r.complete && r.date) : [];
+    const out = [];
+    list.forEach(e => {
+      if (xr.some(r => r.date >= e.a && r.date <= addDays(e.b, 1))) return;
+      e.r.forEach((tp, i) => out.push({ id: `pub|${e.e}|${i}`, pub: true, complete: true, type: "Torneo", event: e.n, rnd: i + 1, date: minDate(addDays(e.a, i), e.b), tp, par: e.par, score: e.par + tp, src: "web" }));
+    });
+    return out;
+  }
+  const addDays = (iso, d) => { const t = new Date(iso + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
+  const minDate = (a, b) => (b && a > b ? b : a);
+  const allRounds = u => (u.rs.length ? E.mergeRounds(u.rs) : []).concat(u.pub);
+  const hasData = u => u.rs.length || u.pub.length;
+  function groupPoolOf(U) { const g = { 3: [], 4: [], 5: [] }; U.forEach(u => { if (u.rs.length) E.mergeRounds(u.rs).forEach(r => { if (r.complete && r.holes && r.type === "Torneo") r.holes.forEach(h => { if (g[h.par]) g[h.par].push(h.sc - h.par); }); }); }); return g; }
   function roundsOf(u, F) {
     if (!u.rs.length) return [];
     let rounds = F.scope === "last" ? u.rs[u.rs.length - 1].data.rounds : E.mergeRounds(u.rs);
@@ -502,9 +521,9 @@ window.SelPages = function (C) {
   };
   /* próximos torneos por equipos: eligiendo uno se rellena todo */
   const EVENTS = [
-    { id: "eltc27", l: "Europeo Absoluto Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "hilversum", pool: "all", src: "EGA" },
-    { id: "egtc27", l: "Europeo Sub-18 Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "rungsted", pool: "nac", note: "Solo pueden jugar sub-18: comprueba la edad límite en el reglamento y quita a quien no cumpla.", src: "EGA" },
-    { id: "watc27", l: "Mundial por Equipos (Espirito Santo)", year: 2027, date: "2027", fmt: "watc", course: "p72", venue: "Royal Golf Dar Es Salam · Rabat (Marruecos)", pool: "all", note: "El recorrido concreto aún no está publicado: se usa un par 72 estándar.", src: "IGF" },
+    { id: "eltc27", l: "Europeo Absoluto Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "hilversum", pool: "all", src: "EGA", match: { re: "european ladies.{0,3} team|europeo absoluto.*equipos|europeo femenino.*equipos", a: "2027-07-05", b: "2027-07-11" } },
+    { id: "egtc27", l: "Europeo Sub-18 Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "rungsted", pool: "nac", note: "Solo pueden jugar sub-18: comprueba la edad límite en el reglamento y quita a quien no cumpla.", src: "EGA", match: { re: "european girls.{0,3} team|europeo sub.?18.*equipos|europeo.*girls", a: "2027-07-05", b: "2027-07-11" } },
+    { id: "watc27", l: "Mundial por Equipos (Espirito Santo)", year: 2027, date: "2027", fmt: "watc", course: "p72", venue: "Royal Golf Dar Es Salam · Rabat (Marruecos)", pool: "all", note: "El recorrido concreto aún no está publicado: se usa un par 72 estándar.", src: "IGF", match: { re: "espirito santo|world amateur team|mundial.*equipos", a: "2027-01-01", b: "2027-12-31" } },
     { id: "ncaa", l: "Torneo universitario NCAA", date: "formato habitual", fmt: "ncaa", course: "p72", pool: "ncaa" },
     { id: "otro", l: "Otro torneo", date: "eliges formato y campo", fmt: null, course: null },
   ];
@@ -542,8 +561,9 @@ window.SelPages = function (C) {
     st.selPool = pool;
     const U = universe(pool);
     const forced = (Cc.forcedBy[pool] || []), excluded = (Cc.excludedBy[pool] || []);
-    const players = U.filter(u => u.rs.length && !excluded.includes(u.key));
-    const opt = { practice: +Cc.practice, halfLife: +Cc.halfLife, from: Cc.from, lastN: +Cc.lastN, minN: +Cc.minN };
+    const players = U.filter(u => hasData(u) && !excluded.includes(u.key));
+    const evSel = EVENTS.find(e => e.id === Cc.event) || EVENTS[0];
+    const opt = { practice: +Cc.practice, halfLife: +Cc.halfLife, from: Cc.from, lastN: +Cc.lastN, minN: +Cc.minN, event: evSel.match || null };
     const co = courseOf();
     const course = co.pars ? { pars: co.pars, 3: co[3], 4: co[4], 5: co[5] } : { 3: co[3], 4: co[4], 5: co[5] };
     const holes = course[3] + course[4] + course[5];
@@ -579,7 +599,7 @@ window.SelPages = function (C) {
         ${ev.note && !otro ? `<div class="infobox" style="margin-top:10px">${esc(ev.note)}</div>` : ""}
         ${pool === "all" ? `<div class="warnbox" style="margin-top:10px"><b>Se mezclan NCAA y Nacional</b> para elegir el equipo nacional. Los scores no están ajustados por la dificultad de cada campo (EE. UU. contra España): una jugadora que juega campos más duros sale perjudicada.</div>` : ""}
         <div class="fld" style="margin-top:14px"><label>Jugadoras disponibles <span class="muted" style="text-transform:none;letter-spacing:0">· todas cuentan salvo que pulses: una vez = fija 📌, otra = no disponible ✕</span></label>
-          <div class="pick">${U.filter(u => u.rs.length).map(u => { const s = forced.includes(u.key) ? "f" : excluded.includes(u.key) ? "x" : ""; return `<button data-cp="${u.key}" class="tri ${s}" title="${s === "f" ? "Fija: siempre en el equipo" : s === "x" ? "No disponible" : "Disponible"}">${s === "f" ? "📌 " : s === "x" ? "✕ " : ""}${esc(u.p.n)}${pool === "all" ? ` · ${u.mode === "ncaa" ? "NCAA" : "Nac."}` : ""}</button>`; }).join("") || `<span class="muted">Ninguna jugadora tiene informes todavía.</span>`}</div>
+          <div class="pick">${U.filter(hasData).map(u => { const s = forced.includes(u.key) ? "f" : excluded.includes(u.key) ? "x" : ""; return `<button data-cp="${u.key}" class="tri ${s}" title="${s === "f" ? "Fija: siempre en el equipo" : s === "x" ? "No disponible" : "Disponible"}">${s === "f" ? "📌 " : s === "x" ? "✕ " : ""}${esc(u.p.n)}${pool === "all" ? ` · ${u.mode === "ncaa" ? "NCAA" : "Nac."}` : ""}</button>`; }).join("") || `<span class="muted">Ninguna jugadora tiene informes todavía.</span>`}</div>
         </div>
         <details class="adv" ${Cc._adv ? "open" : ""}><summary>Ajustes avanzados</summary>
           <div class="filters">
@@ -603,7 +623,9 @@ window.SelPages = function (C) {
     bindCombosMenu(pool, U, $app, shell, bindShell);
     if (holes !== 18) { document.getElementById("cres").innerHTML = `<section class="card glass"><div class="badbox">El campo debe tener 18 hoyos (ahora ${holes}).</div></section>`; return; }
     if (fmt_.N < 2) return;
-    const payload = { players: players.map(u => ({ key: u.key, rounds: E.mergeRounds(u.rs) })), opt, fmt: fmt_ };
+    const parsC = SIM.coursePars(course), parC = SIM.coursePar(course);
+    const manualOf = k => { const l = ((Cc.evR || {})[Cc.event] || {})[k] || []; return l.map(t => parseEventRound(t, parC, parsC)).filter(v => v && !v.error).map(v => v.tp); };
+    const payload = { players: players.map(u => ({ key: u.key, rounds: allRounds(u), manual: manualOf(u.key) })), opt, fmt: fmt_ };
     const key = JSON.stringify([payload.players.map(p => p.key + p.rounds.length), opt, fmt_]);
     const draw = d => drawCombos(d, pool, U, $app, fmt_, stroke);
     if (key === lastKey && lastRes) { draw(lastRes); return; }
@@ -646,7 +668,7 @@ window.SelPages = function (C) {
     const mBy = Object.fromEntries(d.models.map(m => [m.key, m]));
     const nm = k => (uBy[k] ? uBy[k].p.n : k), fn = k => shortName(nm(k));
     const elig = d.eligible, inel = d.models.filter(m => !elig.includes(m.key));
-    const noRounds = U.filter(u => u.rs.length && !mBy[u.key] && !((Cc.excludedBy[pool] || []).includes(u.key)));
+    const noRounds = U.filter(u => hasData(u) && !mBy[u.key] && !((Cc.excludedBy[pool] || []).includes(u.key)));
     const par = SIM.coursePar(F.course);
     const per = stroke ? "por vuelta de equipo" : "";
     const sec = [];
@@ -701,7 +723,8 @@ window.SelPages = function (C) {
     const items = sp.members.slice().sort((a, b) => (b.without ? b.without.delta : 0) - (a.without ? a.without.delta : 0)).map(m => {
       const md = mBy[m.key], it = sp.indiv.find(x => x.key === m.key);
       const form = md.recentN >= 3 && md.n > md.recentN ? (md.recent < md.tpMean - 0.75 ? ` Viene en buena forma: ${fs(md.recent, 1)} de media en sus últimas ${md.recentN} vueltas.` : md.recent > md.tpMean + 0.75 ? ` Ojo a su forma: ${fs(md.recent, 1)} en sus últimas ${md.recentN} vueltas, peor que su media.` : "") : "";
-      return `<li><b>${esc(nm(m.key))}</b>: se espera ${fs(d.exp[m.key], 1)} por vuelta en este campo (${md.n} vuelta${md.n > 1 ? "s" : ""}${md.nP && Cc.practice ? `, ${md.nP} de práctica` : ""}; rango probable de una vuelta ${fs(it.q10, 0)} a ${fs(it.q90, 0)}).${stroke && sp.K < sp.N ? ` Su vuelta cuenta para el equipo el ${pct(m.share)} de las veces.` : ""}${m.swap ? ` Cambiarla por la mejor alternativa (${esc(fn(m.swap.key))}) costaría ${f(m.swap.delta, 2)} golpes por vuelta de equipo.` : ""}${form}${md.n < E.SMALL_N ? ` <span class="chip warn">pocas vueltas</span>` : ""}</li>`;
+      const evTxt = md.ev ? ` En este torneo lleva ${md.ev.tps.map(v => E.ftp(v)).join(", ")} (${md.ev.src === "manual" ? "apuntado a mano" : "resultados de la web"}); se esperaba ${fs(md.ev.exp, 1)} y su nivel se ajusta ${fs(md.shift, 1)} golpes.` : "";
+      return `<li><b>${esc(nm(m.key))}</b>: se espera ${fs(d.exp[m.key], 1)} por vuelta en este campo (${md.n} vuelta${md.n > 1 ? "s" : ""}${md.nP && Cc.practice ? `, ${md.nP} de práctica` : ""}; rango probable de una vuelta ${fs(it.q10, 0)} a ${fs(it.q90, 0)}).${stroke && sp.K < sp.N ? ` Su vuelta cuenta para el equipo el ${pct(m.share)} de las veces.` : ""}${m.swap ? ` Cambiarla por la mejor alternativa (${esc(fn(m.swap.key))}) costaría ${f(m.swap.delta, 2)} golpes por vuelta de equipo.` : ""}${form}${evTxt}${md.n < E.SMALL_N ? ` <span class="chip warn">pocas vueltas</span>` : ""}</li>`;
     });
     const res = sp.outsiders.filter(o => o.swap).slice(0, 3);
     const open = sp.indiv.filter(x => x.inTeam > 0.15 && x.inTeam < 0.85);
@@ -773,10 +796,10 @@ window.SelPages = function (C) {
     const list = d.models.slice().sort((a, b) => d.exp[a.key] - d.exp[b.key]);
     const it = k => (sp ? sp.indiv.find(x => x.key === k) : null);
     return `<section class="card glass"><h3>Todas las jugadoras <small>esperado en este campo (par ${SIM.coursePar(F.course)}) con los ajustes elegidos</small></h3>
-      <div class="tw"><table><thead><tr><th>#</th><th>Jugadora</th><th class="n">Vueltas</th><th class="n">Esperado/vuelta</th><th class="n">Media real</th><th class="n">Últimas ${5}</th><th class="n">σ</th><th class="n">Margen de su nivel</th>${sp ? `<th class="n">En el equipo</th><th>Estado</th>` : ""}</tr></thead><tbody>
-      ${list.map((m, i) => { const x = it(m.key), inB = sp && sp.best.keys.includes(m.key); return `<tr><td>${i + 1}</td><td style="white-space:nowrap"><b>${esc(uBy[m.key].p.n)}</b>${tag(uBy[m.key])}<div class="muted" style="font-size:11.5px">${esc(uBy[m.key].group || "")}</div></td><td class="n">${m.n}${m.nP ? ` <span class="muted">(${m.nP} práct.)</span>` : ""}</td><td class="n"><b>${fs(d.exp[m.key], 2)}</b></td><td class="n">${fs(m.tpMean, 2)} <span class="muted">par ${f(m.parMean, 0)}</span></td><td class="n">${m.n > 5 ? fs(m.recent, 2) : "—"}</td><td class="n">${m.sd == null ? "—" : f(m.sd, 1)}</td><td class="n">± ${f(1.28 * m.levelSd, 1)}</td>${sp ? `<td class="n">${x ? pct(x.inTeam) : "—"}</td><td>${forced.includes(m.key) ? '<span class="chip acc">📌 Fija</span>' : inB ? '<span class="chip good">En el equipo</span>' : d.eligible.includes(m.key) ? "" : `<span class="chip warn">&lt; ${Cc.minN} vueltas</span>`}</td>` : ""}</tr>`; }).join("")}
+      <div class="tw"><table><thead><tr><th>#</th><th>Jugadora</th><th class="n">Vueltas</th><th class="n">Esperado/vuelta</th><th class="n">Media real</th><th class="n">Últimas ${5}</th><th class="n">σ</th><th class="n">Margen de su nivel</th>${d.models.some(m => m.ev) ? `<th class="n">En este torneo</th>` : ""}${sp ? `<th class="n">En el equipo</th><th>Estado</th>` : ""}</tr></thead><tbody>
+      ${list.map((m, i) => { const x = it(m.key), inB = sp && sp.best.keys.includes(m.key); return `<tr><td>${i + 1}</td><td style="white-space:nowrap"><b>${esc(uBy[m.key].p.n)}</b>${tag(uBy[m.key])}<div class="muted" style="font-size:11.5px">${esc(uBy[m.key].group || "")}</div></td><td class="n">${m.n}<div class="muted" style="font-size:11px">${[m.nX ? `${m.nX} Excel` : "", m.nW ? `${m.nW} web` : "", m.nP ? `${m.nP} práct.` : ""].filter(Boolean).join(" · ")}</div></td><td class="n"><b>${fs(d.exp[m.key], 2)}</b></td><td class="n">${fs(m.tpMean, 2)} <span class="muted">par ${f(m.parMean, 0)}</span></td><td class="n">${m.n > 5 ? fs(m.recent, 2) : "—"}</td><td class="n">${m.sd == null ? "—" : f(m.sd, 1)}</td><td class="n">± ${f(1.28 * m.levelSd, 1)}</td>${d.models.some(z => z.ev) ? `<td class="n">${m.ev ? `${m.ev.tps.map(v => E.ftp(v)).join(", ")} <span class="muted">(${m.ev.src === "manual" ? "a mano" : "web"})</span><div class="muted" style="font-size:11px">ajuste ${fs(m.shift, 1)}</div>` : "—"}</td>` : ""}${sp ? `<td class="n">${x ? pct(x.inTeam) : "—"}</td><td>${forced.includes(m.key) ? '<span class="chip acc">📌 Fija</span>' : inB ? '<span class="chip good">En el equipo</span>' : d.eligible.includes(m.key) ? "" : `<span class="chip warn">&lt; ${Cc.minN} vueltas</span>`}</td>` : ""}</tr>`; }).join("")}
       </tbody></table></div>
-      <p class="muted" style="font-size:11.5px;margin:6px 0 0">«Esperado/vuelta»: lo que haría en un campo con estos pares 3, 4 y 5, a partir de su media en cada tipo de hoyo. «Margen de su nivel»: cuánto podría variar su media real por tener pocas vueltas (80 %). σ: cuánto cambia de una vuelta a otra.</p>
+      <p class="muted" style="font-size:11.5px;margin:6px 0 0">«Esperado/vuelta»: lo que haría en un campo con estos pares 3, 4 y 5, a partir de su media en cada tipo de hoyo. «Margen de su nivel»: cuánto podría variar su media real por tener pocas vueltas (80 %). σ: cuánto cambia de una vuelta a otra. Las vueltas «web» son los resultados de la web pública (solo el total de cada vuelta); si ese torneo está también en un Excel, cuenta solo el Excel.</p>
     </section>`;
   }
   function tryCard(sp, d, uBy, pool, stroke) {
@@ -838,16 +861,19 @@ window.SelPages = function (C) {
     const course = co.pars ? { pars: co.pars, 3: co[3], 4: co[4], 5: co[5] } : { 3: co[3], 4: co[4], 5: co[5] };
     const pars = SIM.coursePars(course), par = SIM.coursePar(course);
     const opt = { practice: +Cc.practice, from: Cc.from };
-    const cand = U.filter(u => u.rs.length).map(u => {
-      const rounds = E.mergeRounds(u.rs);
-      const m = SIM.model(rounds, { ...opt, halfLife: +Cc.halfLife });
-      return m ? { u, key: u.key, rounds, m, c: PAIR.holeCounts(rounds, opt) } : null;
-    }).filter(Boolean);
     Cc.pairBy = Cc.pairBy || {}; Cc.evR = Cc.evR || {};
+    const evR = (Cc.evR[ev.id] = Cc.evR[ev.id] || {});
+    const gpool = groupPoolOf(U);
+    const manualOf = k => (evR[k] || []).map(t => parseEventRound(t, par, pars)).filter(v => v && !v.error).map(v => v.tp);
+    const cand = U.filter(hasData).map(u => {
+      const rounds = allRounds(u);
+      const m = SIM.model(rounds, { ...opt, halfLife: +Cc.halfLife, groupPool: gpool, event: ev.match || null, course, eventManual: manualOf(u.key) });
+      const evWeb = ev.match ? rounds.filter(r => SIM.isEvent(r, ev.match)).sort((a, b) => (a.date || "").localeCompare(b.date || "")) : [];
+      return m ? { u, key: u.key, rounds, m, evWeb, c: PAIR.holeCounts(rounds.filter(r => r.holes), opt) } : null;
+    }).filter(Boolean);
     let sel = (Cc.pairBy[pool] || []).filter(k => cand.some(x => x.key === k));
     if (sel.length < 2) sel = cand.slice().sort((a, b) => a.m.exp(course) - b.m.exp(course)).slice(0, 2).map(x => x.key);
     const nR = Math.max(1, +Cc.R || 2);
-    const evR = (Cc.evR[ev.id] = Cc.evR[ev.id] || {});
     const head = `
       <section class="card glass noprint">
         <div class="row" style="justify-content:space-between;align-items:flex-start">
@@ -864,25 +890,20 @@ window.SelPages = function (C) {
           ${[0, 1].map(i => `<div class="fld" style="margin:0;flex:1;min-width:220px"><label for="pp${i}">Jugadora ${i ? "B" : "A"}</label><select class="inp" id="pp${i}">${cand.map(x => `<option value="${x.key}" ${sel[i] === x.key ? "selected" : ""} ${sel[1 - i] === x.key ? "disabled" : ""}>${esc(x.u.p.n)}${pool === "all" ? ` · ${x.u.mode === "ncaa" ? "NCAA" : "Nac."}` : ""} (${x.m.n} v.)</option>`).join("")}</select></div>`).join("")}
           <button class="btn sm" id="pswap" title="Intercambiar">⇄</button>
         </div>
-        <details class="adv" ${Object.values(evR).some(v => (v || []).some(Boolean)) ? "open" : ""}><summary>Vueltas del stroke play de este torneo (si ya se han jugado)</summary>
-          <p class="muted" style="font-size:12.5px;margin:8px 0">Escribe el total de cada vuelta (por ejemplo 74) o los 18 golpes hoyo a hoyo separados por espacios. Se guardan en este navegador para este torneo.</p>
-          ${sel.map((k, i) => { const x = cand.find(y => y.key === k); return `<div class="row" style="align-items:flex-end;margin-bottom:8px"><b style="min-width:180px">${esc(x.u.p.n)}</b>${Array.from({ length: nR }, (_, r) => `<div class="fld" style="margin:0;flex:1;min-width:140px"><label for="er${i}${r}">Vuelta ${r + 1}</label><input class="inp sm" id="er${i}${r}" data-er="${k}|${r}" value="${esc(((evR[k] || [])[r]) || "")}" placeholder="74 o 18 golpes" style="width:100%"></div>`).join("")}</div>`; }).join("")}
+        <details class="adv" ${sel.some(k => { const x = cand.find(y => y.key === k); return x && (x.evWeb.length || (evR[k] || []).some(Boolean)); }) ? "open" : ""}><summary>Vueltas del stroke play de este torneo</summary>
+          <p class="muted" style="font-size:12.5px;margin:8px 0">${ev.match ? `Se cogen solas de los resultados de la web en cuanto se publican (${esc(ev.l)}, ${esc(ev.date || "")}). ` : "Este torneo no está en el calendario de la web: apúntalas a mano. "}Si quieres corregir o adelantar alguna, escribe el total (por ejemplo 74) o los 18 golpes hoyo a hoyo; lo escrito a mano manda y se guarda en este navegador.</p>
+          ${sel.map((k, i) => { const x = cand.find(y => y.key === k); const web = x.evWeb.slice(0, nR); return `<div class="row" style="align-items:flex-end;margin-bottom:8px"><div style="min-width:180px"><b>${esc(x.u.p.n)}</b><div class="muted" style="font-size:11.5px">${web.length ? `Web: ${web.map(r => `${r.score} (${E.ftp(r.tp)})`).join(", ")}` : ev.match ? "Aún sin resultados en la web" : ""}</div></div>${Array.from({ length: nR }, (_, r) => `<div class="fld" style="margin:0;flex:1;min-width:140px"><label for="er${i}${r}">Vuelta ${r + 1}</label><input class="inp sm" id="er${i}${r}" data-er="${k}|${r}" value="${esc(((evR[k] || [])[r]) || "")}" placeholder="${web[r] ? web[r].score + " (web)" : "74 o 18 golpes"}" style="width:100%"></div>`).join("")}</div>`; }).join("")}
         </details>`}
       </section>`;
     let body = "";
     if (cand.length >= 2) {
       const prior = PAIR.pooled(cand.map(x => x.c));
       const R = Object.fromEntries(cand.map(x => [x.key, PAIR.rates(x.c, prior)]));
-      /* forma en el torneo: se combina con su nivel (más peso cuantas menos vueltas tenga de antes) */
-      const form = {};
-      cand.forEach(x => {
-        const ent = (evR[x.key] || []).map(t => parseEventRound(t, par, pars)).filter(v => v && !v.error);
-        if (!ent.length) return;
-        const exp = x.m.exp(course), evMean = mean(ent.map(e => e.tp));
-        const L2 = x.m.levelSd ** 2, s2 = x.m.sdUse ** 2 / ent.length, w = L2 / (L2 + s2);
-        form[x.key] = { ent, exp, evMean, w, shift: (evMean - exp) * w };
-      });
-      const sh = k => (form[k] ? form[k].shift : 0);
+      /* nivel de cada una: el del modelo (Excel + resultados de la web + vueltas de este torneo); los porcentajes por golpe dan la forma de jugar */
+      const lvl = Object.fromEntries(cand.map(x => [x.key, x.m.exp(course) - PAIR.solo(R[x.key], pars)]));
+      const sh = k => lvl[k] || 0;
+      const form = Object.fromEntries(cand.filter(x => x.m.ev).map(x => [x.key, { ent: x.m.ev.tps, exp: x.m.ev.exp, evMean: x.m.ev.mean, w: x.m.ev.w, shift: x.m.ev.shift, src: x.m.ev.src }]));
+      const noStats = cand.filter(x => !x.c.n).map(x => x.key);
       const [kA, kB] = sel, A = R[kA], B = R[kB];
       const nm = k => cand.find(x => x.key === k).u.p.n, fn = k => first(nm(k));
       const fsAo = PAIR.foursomes(A, B, pars, true), fsBo = PAIR.foursomes(A, B, pars, false);
@@ -924,9 +945,9 @@ window.SelPages = function (C) {
       why.push(`Greenes desde el tee en pares 3: ${fn(kA)} ${pc(A.g["3"])}, ${fn(kB)} ${pc(B.g["3"])}.`);
       why.push(`Golpe al green en pares 4 desde calle: ${fn(kA)} ${pc(A.g["4f"])}, ${fn(kB)} ${pc(B.g["4f"])}; desde fuera de calle: ${pc(A.g["4m"])} y ${pc(B.g["4m"])}. En foursomes ese golpe lo da la que no ha salido.`);
       const diffOrder = fsOther.tot - fsBest.tot;
-      const formTxt = Object.keys(form).filter(k => k === kA || k === kB).map(k => { const F = form[k]; return `${fn(k)} lleva ${fs(F.evMean, 1)} por vuelta en este torneo (${F.ent.length} vuelta${F.ent.length > 1 ? "s" : ""}); se esperaba ${fs(F.exp, 1)}. Se ajusta su nivel ${fs(F.shift, 1)} golpes (peso ${pc(F.w)}: cuantas más vueltas previas tiene, menos cambia por dos vueltas).`; });
+      const formTxt = Object.keys(form).filter(k => k === kA || k === kB).map(k => { const F = form[k]; return `${fn(k)} lleva ${F.ent.map(v => E.ftp(v)).join(", ")} en este torneo (${F.src === "manual" ? "apuntado a mano" : "resultados de la web"}); se esperaba ${fs(F.exp, 1)} por vuelta. Su nivel se ajusta ${fs(F.shift, 1)} golpes (peso ${pc(F.w)}: cuantas más vueltas previas tiene, menos cambia por dos vueltas).`; });
       /* hoyo a hoyo del torneo si se han apuntado los golpes */
-      const holesEv = k => { const F = form[k]; if (!F) return null; const hs = F.ent.filter(e => e.holes); if (!hs.length) return null; const odd = mean(hs.flatMap(e => e.holes.filter((_, i) => i % 2 === 0))), even = mean(hs.flatMap(e => e.holes.filter((_, i) => i % 2 === 1))); return { odd: odd * 9, even: even * 9 }; };
+      const holesEv = k => { const hs = (evR[k] || []).map(t => parseEventRound(t, par, pars)).filter(e => e && e.holes); if (!hs.length) return null; const odd = mean(hs.flatMap(e => e.holes.filter((_, i) => i % 2 === 0))), even = mean(hs.flatMap(e => e.holes.filter((_, i) => i % 2 === 1))); return { odd: odd * 9, even: even * 9 }; };
       const hA = holesEv(kA), hB = holesEv(kB);
       const rows = [["Calles (salidas en pares 4 y 5)", "fw", null], ["Green desde el tee en pares 3", "g", "3"], ["Green en pares 4 tras coger calle", "g", "4f"], ["Green en pares 4 sin coger calle", "g", "4m"], ["Green en pares 5 tras coger calle", "g", "5f"], ["Green en pares 5 sin coger calle", "g", "5m"]];
       const rateRow = ([l, k, s]) => { const va = s ? A[k][s] : A[k], vb = s ? B[k][s] : B[k], na = s ? A.gN[s] : A.fwN, nb = s ? B.gN[s] : B.fwN; const best = Math.abs(va - vb) < 0.03 ? "" : va > vb ? fn(kA) : fn(kB); return `<tr><td>${l}</td><td class="n"><b>${pc(va)}</b> <span class="muted">(${na})</span></td><td class="n"><b>${pc(vb)}</b> <span class="muted">(${nb})</span></td><td>${best ? `<span class="chip good">${esc(best)}</span>` : `<span class="muted">parecidas</span>`}</td></tr>`; };
@@ -935,7 +956,7 @@ window.SelPages = function (C) {
       body = `
       <section class="card glass rec">
         <div class="row" style="justify-content:space-between;align-items:flex-start">
-          <div><div class="eyebrow">Pareja</div><h2 style="font-size:22px">${esc(nm(kA))} + ${esc(nm(kB))}</h2><div class="muted">${esc(co.l)} · par ${par}${Object.keys(form).length ? " · con las vueltas de este torneo" : ""}</div></div>
+          <div><div class="eyebrow">Pareja</div><h2 style="font-size:22px">${esc(nm(kA))} + ${esc(nm(kB))}</h2><div class="muted">${esc(co.l)} · par ${par} · nivel con ${cand.find(x => x.key === kA).m.n} y ${cand.find(x => x.key === kB).m.n} vueltas (Excel y web)${form[kA] || form[kB] ? " · con las vueltas de este torneo" : ""}</div></div>
           <div class="compat ${verdict.c}"><div class="cv">${compat}</div><div><b>${verdict.t}</b><div class="muted" style="font-size:11.5px">compatibilidad (0–100)</div><div class="muted" style="font-size:11.5px;max-width:260px">${edgeTxt}</div></div></div>
         </div>
         <div class="kpis" style="margin-top:14px">
@@ -950,6 +971,7 @@ window.SelPages = function (C) {
         </div>
         ${altA.length || altB.length ? `<div class="warnbox" style="margin-top:12px"><b>Hay parejas mejores para foursomes.</b> ${altTxt(kA, altA)} ${altTxt(kB, altB)}</div>` : `<div class="infobox" style="margin-top:12px">Ninguna de las dos tiene una compañera claramente mejor para foursomes (más de medio golpe).</div>`}
         ${formTxt.length ? `<div class="infobox" style="margin-top:10px"><b>Vueltas de este torneo.</b> ${formTxt.map(esc).join(" ")}</div>` : ""}
+        ${noStats.filter(k => k === kA || k === kB).length ? `<div class="warnbox" style="margin-top:10px">${noStats.filter(k => k === kA || k === kB).map(k => esc(nm(k))).join(" y ")} no ${noStats.filter(k => k === kA || k === kB).length > 1 ? "tienen" : "tiene"} Excel con hoyo a hoyo: su nivel sale de sus resultados en la web, pero sus calles y greenes se toman de la media del grupo. Sube su Excel para que el orden de salida y la compatibilidad sean de verdad suyos.</div>` : ""}
       </section>
       <section class="card glass"><h3>Quién sale en cada hoyo (foursomes) <small>${esc(fn(tOdd))} en los impares, ${esc(fn(tEven))} en los pares</small></h3>
         <div class="holes tee">${fsBest.holes.map(h => `<span class="h p${h.par} ${h.tee === (aOdd ? "A" : "B") ? "ta" : "tb"}" title="Hoyo ${h.hole} · par ${h.par} · sale ${esc(fn(h.tee === "A" ? kA : kB))} · green ${pc(h.g)} · esperado ${fs(h.e, 2)}"><i>${h.hole}</i>${h.par}<em>${esc(fn(h.tee === "A" ? kA : kB)).slice(0, 3)}</em></span>`).join("")}</div>
@@ -968,7 +990,8 @@ window.SelPages = function (C) {
         <li><b>Foursomes:</b> en cada hoyo se reparten los golpes como en golpe alterno. En par 3, la que sale pega al green. En par 4, la que sale pega el drive y la compañera el golpe al green. En par 5, la que sale pega el primero y el tercero. Alrededor y dentro del green se usa la media de las dos. Con sus porcentajes reales sale el score esperado de cada hoyo.</li>
         <li><b>Fourball:</b> en cada hoyo cuenta el mejor score de las dos, usando cómo se reparten sus scores en pares 3, 4 y 5.</li>
         <li><b>Compatibilidad:</b> cuánto mejor (o peor) rinden juntas de lo que rinden por separado, comparado con todas las parejas posibles del grupo. Una pareja puede ser muy fuerte y poco compatible (dos jugadoras muy buenas con el mismo perfil), o al revés.</li>
-        <li><b>Vueltas del torneo:</b> cambian su nivel esperado, pero sin olvidar su historial. Dos vueltas pesan más en una jugadora con pocas vueltas guardadas que en una con muchas.</li>
+        <li><b>Nivel:</b> sale de todas sus vueltas de torneo: las de los Excel y los resultados publicados en la web (de esos solo se sabe el total de cada vuelta). Los porcentajes de calles y greenes, solo de los Excel.</li>
+        <li><b>Vueltas del torneo:</b> se cogen solas de la web en cuanto se publican y cambian su nivel esperado sin olvidar su historial. Dos vueltas pesan más en una jugadora con pocas vueltas guardadas que en una con muchas.</li>
         <li>No mide química, nervios ni cómo se llevan: eso lo sabe el equipo técnico.</li>
       </ul></section>`;
     }
