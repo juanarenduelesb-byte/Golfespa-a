@@ -691,7 +691,7 @@ window.SelPages = function (C) {
     const sec = [];
     const dataLine = `${elig.length} jugadora${elig.length === 1 ? "" : "s"} elegible${elig.length === 1 ? "" : "s"}${inel.length ? ` · ${inel.length} con menos de ${Cc.minN} vueltas (${inel.map(m => esc(fn(m.key))).join(", ")})` : ""}${noRounds.length ? ` · ${noRounds.length} sin vueltas válidas con estos filtros` : ""}`;
     if (d.spError) {
-      sec.push(`<section class="card glass"><h3>No se puede formar el equipo todavía</h3><div class="warnbox">${d.spError.error === "forced" ? `Hay ${d.spError.have} jugadoras fijas y el equipo es de ${d.spError.need}.` : `Hacen falta ${d.spError.need} jugadoras elegibles y ahora hay ${d.spError.have}. Sube los Excel de más jugadoras, baja el «mínimo de vueltas», incluye las vueltas de práctica o cambia a «NCAA + Nacional».`}</div><p class="muted" style="margin:10px 0 0">${dataLine}.</p></section>`);
+      sec.push(`<section class="card glass"><h3>No se puede formar el equipo todavía</h3><div class="warnbox">${d.spError.error === "forced" ? `Hay ${d.spError.have} jugadoras fijas y el equipo es de ${d.spError.need}.` : `Hacen falta ${d.spError.need} jugadoras elegibles y ahora hay ${d.spError.have}. Solo cuentan las jugadoras con Excel subido: sube los de más jugadoras${pool === "all" ? "" : ", o elige «Ambas» arriba si el torneo lo permite"}. También puedes bajar el «mínimo de vueltas» o incluir las de práctica en «Ajustes avanzados».`}</div><p class="muted" style="margin:10px 0 0">${dataLine}.</p></section>`);
       sec.push(indivTable(d, null, uBy, F, pool));
       sec.push(limits(d, F, pool));
       el.innerHTML = sec.join(""); bindResults(el, pool, d, uBy, F); return;
