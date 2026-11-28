@@ -483,15 +483,47 @@ window.SelPages = function (C) {
   /* ========================================================================
      COMBINACIONES
      ======================================================================== */
+  /* formatos tipo (para «Otro torneo») */
   const PRESETS = {
-    eltc: { l: "Europeo Absoluto Femenino por Equipos", d: "6 jugadoras · 2 vueltas stroke play: cuentan las 5 mejores cada día · después match play: 2 foursomes y 5 individuales.", N: 6, K: 5, R: 2, foursomes: 2, fourball: 0, singles: 5 },
-    watc: { l: "Mundial por Equipos (Espirito Santo)", d: "3 jugadoras · 4 vueltas stroke play: cuentan las 2 mejores de cada vuelta.", N: 3, K: 2, R: 4, foursomes: 0, fourball: 0, singles: 0 },
-    ncaa: { l: "Torneo universitario NCAA (formato habitual)", d: "5 jugadoras · 3 vueltas stroke play: cuentan las 4 mejores de cada vuelta.", N: 5, K: 4, R: 3, foursomes: 0, fourball: 0, singles: 0 },
-    match: { l: "Solo match play (configurable)", d: "Sin fase de stroke play. Ajusta jugadoras, foursomes, fourballs e individuales al reglamento del torneo.", N: 6, K: 6, R: 0, foursomes: 2, fourball: 2, singles: 4 },
-    custom: { l: "Personalizado", d: "Define tú el número de jugadoras, cuántas cuentan, vueltas y partidos.", N: 4, K: 3, R: 3, foursomes: 0, fourball: 0, singles: 0 },
+    eltc: { l: "Europeo por equipos (6 jugadoras, cuentan 5)", d: "2 vueltas stroke play: cuentan las 5 mejores cada día · después 2 foursomes y 5 individuales.", N: 6, K: 5, R: 2, foursomes: 2, fourball: 0, singles: 5 },
+    watc: { l: "Mundial por equipos (3 jugadoras, cuentan 2)", d: "4 vueltas stroke play: cuentan las 2 mejores de cada vuelta.", N: 3, K: 2, R: 4, foursomes: 0, fourball: 0, singles: 0 },
+    ncaa: { l: "Universitario NCAA (5 jugadoras, cuentan 4)", d: "3 vueltas stroke play: cuentan las 4 mejores de cada vuelta.", N: 5, K: 4, R: 3, foursomes: 0, fourball: 0, singles: 0 },
+    match: { l: "Solo match play", d: "Sin stroke play: foursomes, fourballs e individuales.", N: 6, K: 6, R: 0, foursomes: 2, fourball: 2, singles: 4 },
+    custom: { l: "Personalizado", d: "Ajusta los números en «Ajustes avanzados».", N: 4, K: 3, R: 3, foursomes: 0, fourball: 0, singles: 0 },
   };
-  const DEF_C = () => ({ preset: "eltc", ...PRESETS.eltc, c3: 4, c4: 10, c5: 4, practice: 0, halfLife: 0, from: "", lastN: 0, minN: 3, forcedBy: {}, excludedBy: {}, tryBy: {} });
+  /* campos conocidos: pares hoyo a hoyo de la tarjeta */
+  const COURSES = {
+    hilversum: { l: "Hilversumsche Golf Club", place: "Hilversum (Países Bajos)", pars: [5, 4, 4, 4, 3, 4, 5, 3, 4, 3, 4, 4, 5, 3, 4, 4, 4, 5], src: "tarjeta del club (Hole19)" },
+    rungsted: { l: "Rungsted Golf Klub", place: "Rungsted Kyst (Dinamarca)", pars: [4, 4, 3, 4, 4, 3, 4, 4, 4, 4, 5, 4, 4, 4, 3, 5, 4, 5], src: "tarjeta del club (Hole19)" },
+    p72: { l: "Campo estándar par 72", place: "4 pares 3 · 10 pares 4 · 4 pares 5", c: { 3: 4, 4: 10, 5: 4 }, generic: true },
+    p71: { l: "Campo estándar par 71", place: "4 pares 3 · 11 pares 4 · 3 pares 5", c: { 3: 4, 4: 11, 5: 3 }, generic: true },
+    p70: { l: "Campo estándar par 70", place: "4 pares 3 · 12 pares 4 · 2 pares 5", c: { 3: 4, 4: 12, 5: 2 }, generic: true },
+    p73: { l: "Campo estándar par 73", place: "3 pares 3 · 11 pares 4 · 4 pares 5", c: { 3: 3, 4: 11, 5: 4 }, generic: true },
+  };
+  /* próximos torneos por equipos: eligiendo uno se rellena todo */
+  const EVENTS = [
+    { id: "eltc27", l: "Europeo Absoluto Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "hilversum", pool: "all", src: "EGA" },
+    { id: "egtc27", l: "Europeo Sub-18 Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "rungsted", pool: "nac", note: "Solo pueden jugar sub-18: comprueba la edad límite en el reglamento y quita a quien no cumpla.", src: "EGA" },
+    { id: "watc27", l: "Mundial por Equipos (Espirito Santo)", year: 2027, date: "2027", fmt: "watc", course: "p72", venue: "Royal Golf Dar Es Salam · Rabat (Marruecos)", pool: "all", note: "El recorrido concreto aún no está publicado: se usa un par 72 estándar.", src: "IGF" },
+    { id: "ncaa", l: "Torneo universitario NCAA", date: "formato habitual", fmt: "ncaa", course: "p72", pool: "ncaa" },
+    { id: "otro", l: "Otro torneo", date: "eliges formato y campo", fmt: null, course: null },
+  ];
+  const parsCount = pars => ({ 3: pars.filter(x => x === 3).length, 4: pars.filter(x => x === 4).length, 5: pars.filter(x => x === 5).length });
+  function courseOf() {
+    if (Cc.parsText) { const p = parsePars(Cc.parsText); if (p) return { pars: p, ...parsCount(p), l: "Campo con tus pares", src: "tarjeta introducida" }; }
+    const c = COURSES[Cc.course] || COURSES.p72;
+    return c.pars ? { pars: c.pars, ...parsCount(c.pars), l: c.l, place: c.place, src: c.src } : { ...c.c, l: c.l, place: c.place, generic: true };
+  }
+  function parsePars(t) { const a = String(t || "").match(/[345]/g); return a && a.length === 18 ? a.map(Number) : null; }
+  function applyEvent(id) {
+    const ev = EVENTS.find(e => e.id === id); if (!ev) return;
+    Cc.event = id;
+    if (ev.fmt) { const P = PRESETS[ev.fmt]; Object.assign(Cc, { preset: ev.fmt, N: P.N, K: P.K, R: P.R, foursomes: P.foursomes, fourball: P.fourball, singles: P.singles }); }
+    if (ev.course) { Cc.course = ev.course; Cc.parsText = ""; }
+  }
+  const DEF_C = () => ({ event: "eltc27", preset: "eltc", ...PRESETS.eltc, course: "hilversum", parsText: "", practice: 0, halfLife: 0, from: "", lastN: 0, minN: 3, forcedBy: {}, excludedBy: {}, tryBy: {} });
   let Cc = Object.assign(DEF_C(), store.get("c", {}));
+  if (!Cc.event || !EVENTS.some(e => e.id === Cc.event)) Object.assign(Cc, DEF_C());
   const saveC = () => store.set("c", Cc);
   let worker = null, reqId = 0, lastRes = null, lastKey = "", busy = false;
   function getWorker() {
@@ -512,39 +544,58 @@ window.SelPages = function (C) {
     const forced = (Cc.forcedBy[pool] || []), excluded = (Cc.excludedBy[pool] || []);
     const players = U.filter(u => u.rs.length && !excluded.includes(u.key));
     const opt = { practice: +Cc.practice, halfLife: +Cc.halfLife, from: Cc.from, lastN: +Cc.lastN, minN: +Cc.minN };
-    const course = { 3: +Cc.c3, 4: +Cc.c4, 5: +Cc.c5 };
+    const co = courseOf();
+    const course = co.pars ? { pars: co.pars, 3: co[3], 4: co[4], 5: co[5] } : { 3: co[3], 4: co[4], 5: co[5] };
     const holes = course[3] + course[4] + course[5];
+    const ev = EVENTS.find(e => e.id === Cc.event) || EVENTS[0];
     const P = PRESETS[Cc.preset] || PRESETS.custom;
     const stroke = +Cc.R > 0;
     const fmt_ = { stroke: true, N: +Cc.N, K: stroke ? Math.min(+Cc.K, +Cc.N) : +Cc.N, R: stroke ? +Cc.R : 3, course, forced: forced.filter(k => players.some(p => p.key === k)), foursomes: +Cc.foursomes, fourball: +Cc.fourball, singles: +Cc.singles };
+    const fmtLine = `${Cc.N} jugadoras${stroke ? ` · ${Cc.R} vuelta${Cc.R > 1 ? "s" : ""} de stroke play, cuentan las ${Math.min(Cc.K, Cc.N)} mejores` : " · solo match play"}${+Cc.foursomes ? ` · ${Cc.foursomes} foursomes` : ""}${+Cc.fourball ? ` · ${Cc.fourball} fourballs` : ""}${+Cc.singles ? ` · ${Cc.singles} individuales` : ""}`;
     const num = (id, v, min, max, lab, help) => `<div class="fld"><label for="${id}">${lab}</label><input class="inp sm" type="number" id="${id}" value="${v}" min="${min}" max="${max}" step="1" inputmode="numeric">${help ? `<span class="muted" style="font-size:11px">${help}</span>` : ""}</div>`;
+    const evCard = e => { const c = e.course ? COURSES[e.course] : null; const F = e.fmt ? PRESETS[e.fmt] : null; return `<button class="evc" data-ev="${e.id}" aria-pressed="${Cc.event === e.id}">
+        <span class="evt">${esc(e.l)}</span><span class="evd">${esc(e.date || "")}</span>
+        ${c ? `<span class="evm">${esc(e.venue || (c.generic ? c.l : `${c.l} · ${c.place}`))}</span>` : `<span class="evm">Formato y campo a tu elección</span>`}
+        ${F ? `<span class="evf">${F.N} jugadoras${F.R ? ` · cuentan ${F.K}` : ""}${F.foursomes || F.singles ? " · match play" : ""}</span>` : ""}</button>`; };
+    const otro = Cc.event === "otro";
     const menu = `
       <section class="card glass noprint">
         <div class="row" style="justify-content:space-between;align-items:flex-start">
-          <div><h2>Combinaciones de equipo</h2><div class="muted">Elige el torneo y cómo se juega. Se simula el torneo miles de veces con las vueltas reales de cada jugadora y se ordenan todas las combinaciones posibles.</div></div>
+          <div><h2>Combinaciones de equipo</h2><div class="muted">Elige el torneo y el resto se rellena solo: formato, campo y pares de cada hoyo. Después se simula el torneo miles de veces con las vueltas reales de cada jugadora.</div></div>
           <button class="btn sm" id="cprint">Imprimir / PDF</button>
         </div>
-        ${pool === "all" ? `<div class="warnbox" style="margin-top:12px"><b>Mezclas NCAA y Nacional</b> para elegir un equipo nacional. Los scores no están ajustados por la dificultad de cada campo (EE. UU. contra España): una jugadora que juega campos más duros sale perjudicada.</div>` : ""}
-        <div class="fld" style="margin-top:14px"><label>Torneo / formato</label><div class="pick">${Object.entries(PRESETS).map(([k, p]) => `<button data-preset="${k}" aria-pressed="${Cc.preset === k}">${esc(p.l)}</button>`).join("")}</div><div class="muted" style="font-size:12.5px">${esc(P.d)}${Cc.preset !== "custom" && Cc.preset !== "match" ? " Comprueba siempre el reglamento de la edición concreta." : ""}</div></div>
-        <div class="filters">
-          ${num("cN", Cc.N, 2, 12, "Jugadoras en el equipo")}
-          ${num("cR", Cc.R, 0, 6, "Vueltas de stroke play", "0 = solo match play")}
-          ${stroke ? num("cK", Math.min(Cc.K, Cc.N), 1, Cc.N, "Cuentan por vuelta", `las ${Math.min(Cc.K, Cc.N)} mejores de ${Cc.N}`) : ""}
-          ${num("cFS", Cc.foursomes, 0, 6, "Foursomes", "golpe alterno")}
-          ${num("cFB", Cc.fourball, 0, 6, "Fourballs", "mejor bola")}
-          ${num("cSG", Cc.singles, 0, 12, "Individuales")}
+        <div class="evgrid">${EVENTS.map(evCard).join("")}</div>
+        ${otro ? `<div class="filters">
+          <div class="fld"><label for="cfmt">Formato</label><select class="inp sm" id="cfmt">${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}" ${Cc.preset === k ? "selected" : ""}>${esc(p.l)}</option>`).join("")}</select></div>
+          <div class="fld"><label for="ccourse">Campo</label><select class="inp sm" id="ccourse">${Object.entries(COURSES).map(([k, c]) => `<option value="${k}" ${Cc.course === k && !Cc.parsText ? "selected" : ""}>${esc(c.l)}${c.generic ? "" : " · " + esc(c.place)}</option>`).join("")}${Cc.parsText ? `<option selected>Pares introducidos a mano</option>` : ""}</select></div>
+          <div class="fld" style="flex:1;min-width:260px"><label for="cpars">¿Otro campo? Pega los pares de la tarjeta</label><input class="inp sm" id="cpars" placeholder="Ej.: 4 4 3 5 4 4 3 4 5 4 4 3 5 4 4 3 4 5" value="${esc(Cc.parsText || "")}" style="width:100%"></div>
+        </div>` : ""}
+        <div class="evsum">
+          <div><span class="muted">Formato</span><b>${esc(fmtLine)}</b></div>
+          <div><span class="muted">Campo</span><b>${esc(co.l)}${co.place && !co.generic ? " · " + esc(co.place) : ""}</b></div>
+          <div><span class="muted">Par</span><b>${holes === 18 ? `${SIM.coursePar(course)} <span class="muted" style="font-weight:500">(${course[3]} pares 3, ${course[4]} pares 4, ${course[5]} pares 5)</span>` : `<span style="color:var(--bad)">la tarjeta debe tener 18 hoyos</span>`}</b></div>
         </div>
-        <div class="filters">
-          ${num("c3", Cc.c3, 0, 18, "Pares 3 del campo")}${num("c4", Cc.c4, 0, 18, "Pares 4")}${num("c5", Cc.c5, 0, 18, "Pares 5")}
-          <div class="fld"><label>Campo</label><div style="padding:7px 0;font-weight:650">${holes === 18 ? `Par ${SIM.coursePar(course)}` : `<span style="color:var(--bad)">Suman ${holes} hoyos: deben ser 18</span>`}</div></div>
-          <div class="fld"><label for="cprac">Vueltas de práctica</label><select class="inp sm" id="cprac">${[[0, "No cuentan"], [0.5, "Cuentan la mitad"], [1, "Cuentan igual"]].map(([v, l]) => `<option value="${v}" ${+Cc.practice === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-          <div class="fld"><label for="chl">Peso de lo reciente</label><select class="inp sm" id="chl">${[[0, "Todas igual"], [365, "Un poco (1 año)"], [180, "Bastante (6 meses)"], [90, "Mucho (3 meses)"]].map(([v, l]) => `<option value="${v}" ${+Cc.halfLife === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-          <div class="fld"><label for="cfrom">Vueltas desde</label><input class="inp sm" type="date" id="cfrom" value="${esc(Cc.from)}"></div>
-          <div class="fld"><label for="cmin">Mínimo de vueltas</label><select class="inp sm" id="cmin">${[1, 3, 5, 8, 10].map(v => `<option value="${v}" ${+Cc.minN === v ? "selected" : ""}>${v === 1 ? "Sin mínimo" : "≥ " + v}</option>`).join("")}</select></div>
-        </div>
-        <div class="fld" style="margin-top:8px"><label>Disponibles <span class="muted" style="text-transform:none;letter-spacing:0">· pulsa para marcar como fija (📌) o quitarla (✕)</span></label>
+        ${co.pars ? `<div class="holes" aria-label="Pares hoyo a hoyo">${co.pars.map((p, i) => `<span class="h p${p}" title="Hoyo ${i + 1}: par ${p}"><i>${i + 1}</i>${p}</span>`).join("")}</div><div class="muted" style="font-size:11.5px">Pares de la ${esc(co.src)}.${Cc.parsText ? "" : " El comité puede jugar algún hoyo con otro par en el torneo: si pasa, elige «Otro torneo» y pega los pares definitivos."}</div>` : ""}
+        ${ev.note && !otro ? `<div class="infobox" style="margin-top:10px">${esc(ev.note)}</div>` : ""}
+        ${pool === "all" ? `<div class="warnbox" style="margin-top:10px"><b>Se mezclan NCAA y Nacional</b> para elegir el equipo nacional. Los scores no están ajustados por la dificultad de cada campo (EE. UU. contra España): una jugadora que juega campos más duros sale perjudicada.</div>` : ""}
+        <div class="fld" style="margin-top:14px"><label>Jugadoras disponibles <span class="muted" style="text-transform:none;letter-spacing:0">· todas cuentan salvo que pulses: una vez = fija 📌, otra = no disponible ✕</span></label>
           <div class="pick">${U.filter(u => u.rs.length).map(u => { const s = forced.includes(u.key) ? "f" : excluded.includes(u.key) ? "x" : ""; return `<button data-cp="${u.key}" class="tri ${s}" title="${s === "f" ? "Fija: siempre en el equipo" : s === "x" ? "No disponible" : "Disponible"}">${s === "f" ? "📌 " : s === "x" ? "✕ " : ""}${esc(u.p.n)}${pool === "all" ? ` · ${u.mode === "ncaa" ? "NCAA" : "Nac."}` : ""}</button>`; }).join("") || `<span class="muted">Ninguna jugadora tiene informes todavía.</span>`}</div>
         </div>
+        <details class="adv" ${Cc._adv ? "open" : ""}><summary>Ajustes avanzados</summary>
+          <div class="filters">
+            ${num("cN", Cc.N, 2, 12, "Jugadoras en el equipo")}
+            ${num("cR", Cc.R, 0, 6, "Vueltas de stroke play", "0 = solo match play")}
+            ${stroke ? num("cK", Math.min(Cc.K, Cc.N), 1, Cc.N, "Cuentan por vuelta") : ""}
+            ${num("cFS", Cc.foursomes, 0, 6, "Foursomes")}${num("cFB", Cc.fourball, 0, 6, "Fourballs")}${num("cSG", Cc.singles, 0, 12, "Individuales")}
+          </div>
+          <div class="filters">
+            <div class="fld"><label for="cprac">Vueltas de práctica</label><select class="inp sm" id="cprac">${[[0, "No cuentan"], [0.5, "Cuentan la mitad"], [1, "Cuentan igual"]].map(([v, l]) => `<option value="${v}" ${+Cc.practice === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+            <div class="fld"><label for="chl">Peso de lo reciente</label><select class="inp sm" id="chl">${[[0, "Todas igual"], [365, "Un poco (1 año)"], [180, "Bastante (6 meses)"], [90, "Mucho (3 meses)"]].map(([v, l]) => `<option value="${v}" ${+Cc.halfLife === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+            <div class="fld"><label for="cfrom">Vueltas desde</label><input class="inp sm" type="date" id="cfrom" value="${esc(Cc.from)}"></div>
+            <div class="fld"><label for="cmin">Mínimo de vueltas</label><select class="inp sm" id="cmin">${[1, 3, 5, 8, 10].map(v => `<option value="${v}" ${+Cc.minN === v ? "selected" : ""}>${v === 1 ? "Sin mínimo" : "≥ " + v}</option>`).join("")}</select></div>
+            <div class="fld"><label>&nbsp;</label><button class="btn sm" id="creset">Volver a lo del torneo</button></div>
+          </div>
+        </details>
       </section>
       <div id="cres"><section class="card glass"><div class="calc">Calculando combinaciones…</div></section></div>`;
     $app.innerHTML = shell("comb", subnav("comb", pool) + menu);
@@ -561,14 +612,22 @@ window.SelPages = function (C) {
   }
   function bindCombosMenu(pool, U, $app, shell, bindShell) {
     const re = () => { saveC(); const y = window.scrollY; renderCombos(pool, $app, shell, bindShell); window.scrollTo(0, y); };
-    $app.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => { const p = PRESETS[b.dataset.preset]; Object.assign(Cc, { preset: b.dataset.preset, N: p.N, K: p.K, R: p.R, foursomes: p.foursomes, fourball: p.fourball, singles: p.singles }); re(); }));
-    const bindNum = (id, k, lo, hi) => { const el = $app.querySelector("#" + id); if (el) el.addEventListener("change", () => { let v = Math.round(+el.value); if (!isFinite(v)) v = lo; Cc[k] = Math.max(lo, Math.min(hi, v)); if (k === "N" && Cc.K > Cc.N) Cc.K = Cc.N; if (["N", "K", "R", "foursomes", "fourball", "singles"].includes(k)) Cc.preset = "custom"; re(); }); };
+    $app.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => {
+      const ev = EVENTS.find(e => e.id === b.dataset.ev); applyEvent(ev.id); saveC();
+      if (ev.pool && ev.pool !== pool) { toast(ev.pool === "all" ? "Equipo nacional: se miran NCAA y Nacional juntas" : ev.pool === "nac" ? "Torneo sub-18: se miran las nacionales" : "Torneo universitario: se miran las NCAA"); location.hash = `#/${ev.pool}/comb`; return; }
+      re();
+    }));
+    const fm = $app.querySelector("#cfmt"); if (fm) fm.addEventListener("change", () => { const P = PRESETS[fm.value]; Object.assign(Cc, { preset: fm.value, N: P.N, K: P.K, R: P.R, foursomes: P.foursomes, fourball: P.fourball, singles: P.singles }); re(); });
+    const cc = $app.querySelector("#ccourse"); if (cc) cc.addEventListener("change", () => { if (COURSES[cc.value]) { Cc.course = cc.value; Cc.parsText = ""; } re(); });
+    const cp = $app.querySelector("#cpars"); if (cp) cp.addEventListener("change", () => { const v = cp.value.trim(); if (v && !parsePars(v)) { toast("Hacen falta 18 pares (números 3, 4 o 5)", 3500); return; } Cc.parsText = v; re(); });
+    const adv = $app.querySelector("details.adv"); if (adv) adv.addEventListener("toggle", () => (Cc._adv = adv.open));
+    const bindNum = (id, k, lo, hi) => { const el = $app.querySelector("#" + id); if (el) el.addEventListener("change", () => { let v = Math.round(+el.value); if (!isFinite(v)) v = lo; Cc[k] = Math.max(lo, Math.min(hi, v)); if (k === "N" && Cc.K > Cc.N) Cc.K = Cc.N; re(); }); };
     bindNum("cN", "N", 2, 12); bindNum("cR", "R", 0, 6); bindNum("cK", "K", 1, 12); bindNum("cFS", "foursomes", 0, 6); bindNum("cFB", "fourball", 0, 6); bindNum("cSG", "singles", 0, 12);
-    bindNum("c3", "c3", 0, 18); bindNum("c4", "c4", 0, 18); bindNum("c5", "c5", 0, 18);
     $app.querySelector("#cprac").addEventListener("change", e => { Cc.practice = +e.target.value; re(); });
     $app.querySelector("#chl").addEventListener("change", e => { Cc.halfLife = +e.target.value; re(); });
     $app.querySelector("#cfrom").addEventListener("change", e => { Cc.from = e.target.value; re(); });
     $app.querySelector("#cmin").addEventListener("change", e => { Cc.minN = +e.target.value; re(); });
+    $app.querySelector("#creset").addEventListener("click", () => { applyEvent(Cc.event); Object.assign(Cc, { practice: 0, halfLife: 0, from: "", minN: 3 }); re(); });
     $app.querySelector("#cprint").addEventListener("click", () => window.print());
     $app.querySelectorAll("[data-cp]").forEach(b => b.addEventListener("click", () => {
       const k = b.dataset.cp, F = Cc.forcedBy[pool] || [], Xx = Cc.excludedBy[pool] || [];
@@ -605,7 +664,7 @@ window.SelPages = function (C) {
       <section class="card glass rec">
         <div class="row" style="justify-content:space-between;align-items:flex-start">
           <div><div class="eyebrow">${stroke ? "Equipo recomendado" : "Equipo con más nivel esperado"}</div><h2 style="font-size:22px">${b.keys.map(k => esc(nm(k))).join(" · ")}</h2>
-          <div class="muted">${esc(PRESETS[Cc.preset] ? PRESETS[Cc.preset].l : "Personalizado")} · campo par ${par} · ${dataLine} · ${d.ms} ms</div></div>
+          <div class="muted">${esc((EVENTS.find(e => e.id === Cc.event) || {}).l || "")} · ${esc(courseOf().l)} (par ${par}) · ${dataLine} · ${d.ms} ms</div></div>
           <span class="chip ${conf.cls}" style="font-size:12.5px;padding:5px 12px" title="${esc(conf.why)}">Confianza ${conf.l}</span>
         </div>
         <div class="team">${b.keys.map(k => { const u = uBy[k], it = sp.indiv.find(x => x.key === k); return `<div class="tm">${avatar(u.p, u.mode)}<div><b>${esc(nm(k))}</b>${tag(u)}<div class="muted" style="font-size:12px">${fs(d.exp[k], 1)} por vuelta · ${mBy[k].n} v.</div><div class="muted" style="font-size:12px">Elegida en el ${pct(it.inTeam)} de escenarios</div></div></div>`; }).join("")}</div>
@@ -729,7 +788,7 @@ window.SelPages = function (C) {
   }
   function limits(d, F, pool) {
     return `<section class="card glass"><h3>Cómo se calcula y sus límites</h3><ul class="why">
-      <li>Para cada jugadora se usan sus vueltas reales hoyo a hoyo${+Cc.practice ? ` (práctica con peso ${Cc.practice === 1 ? "completo" : "de la mitad"})` : " de torneo"}${+Cc.halfLife ? `, pesando más las recientes (una vuelta de hace ${Cc.halfLife} días pesa la mitad)` : ""}. Se simula el torneo ${d.sp ? d.sp.S.toLocaleString("es-ES") : "2.000"} veces en un campo con ${F.course[3]} pares 3, ${F.course[4]} pares 4 y ${F.course[5]} pares 5, eligiendo vueltas y hoyos de su propio historial.</li>
+      <li>Para cada jugadora se usan sus vueltas reales hoyo a hoyo${+Cc.practice ? ` (práctica con peso ${Cc.practice === 1 ? "completo" : "de la mitad"})` : " de torneo"}${+Cc.halfLife ? `, pesando más las recientes (una vuelta de hace ${Cc.halfLife} días pesa la mitad)` : ""}. Se simula el torneo ${d.sp ? d.sp.S.toLocaleString("es-ES") : "2.000"} veces en ${esc(courseOf().l)} (${F.course[3]} pares 3, ${F.course[4]} pares 4 y ${F.course[5]} pares 5${F.course.pars ? ", en el orden de su tarjeta" : ""}), eligiendo vueltas y hoyos de su propio historial. La longitud y la dificultad del campo no se tienen en cuenta: solo cuántos pares 3, 4 y 5 tiene y en qué orden.</li>
       <li>Con pocas vueltas no sabemos bien su nivel: se añade un margen de duda que se reduce con cada vuelta. Por eso una jugadora con 4 vueltas muy buenas no pasa automáticamente por delante de otra con 20 vueltas sólidas.</li>
       <li>Los scores no se ajustan por la dificultad de cada campo ni por el tiempo: quien haya jugado campos más duros sale perjudicada. Es el límite más importante${pool === "all" ? ", y pesa más al mezclar NCAA y Nacional" : ""}.</li>
       <li>No mide lo que no está en los Excel: estado físico, experiencia en ese campo, química del equipo o rendimiento bajo presión en partidos de selección. Es una herramienta para decidir con datos, no un sustituto del criterio del seleccionador.</li>

@@ -15,8 +15,8 @@
   }
   function gauss(r) { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
   /* el orden de los hoyos solo importa en foursomes (quién sale en cada hoyo): se reparten 4-4-3-4-5 */
-  const coursePars = c => { const q = { 3: c[3] | 0, 4: c[4] | 0, 5: c[5] | 0 }, total = q[3] + q[4] + q[5], pat = [4, 4, 3, 4, 5], res = []; for (let k = 0; res.length < total; k++) { const t = pat[k % pat.length]; if (q[t] > 0) { res.push(t); q[t]--; } } return res; };
-  const coursePar = c => 3 * (c[3] | 0) + 4 * (c[4] | 0) + 5 * (c[5] | 0);
+  const coursePars = c => { if (c.pars && c.pars.length) return c.pars.slice(); const q = { 3: c[3] | 0, 4: c[4] | 0, 5: c[5] | 0 }, total = q[3] + q[4] + q[5], pat = [4, 4, 3, 4, 5], res = []; for (let k = 0; res.length < total; k++) { const t = pat[k % pat.length]; if (q[t] > 0) { res.push(t); q[t]--; } } return res; };
+  const coursePar = c => (c.pars && c.pars.length ? c.pars.reduce((a, b) => a + b, 0) : 3 * (c[3] | 0) + 4 * (c[4] | 0) + 5 * (c[5] | 0));
   const inRange = (d, o) => !d || ((!o.from || d >= o.from) && (!o.to || d <= o.to));
 
   /* ---------- modelo de una jugadora ----------
