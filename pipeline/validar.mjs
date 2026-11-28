@@ -20,3 +20,9 @@ if (A.errores && A.errores.length) console.log("::warning::Fuentes con fallos: "
 console.log(`OK · actualizado ${A.upd} · ${scripts.length} scripts · ${Object.keys(A.res.nac).length + Object.keys(A.res.ncaa).length} jugadoras con resultados automáticos`);
 if (A.rank_girl) { const rg = A.rank_girl; if (!rg.t || !rg.d || !Array.isArray(rg.rows) || rg.rows.length < 10) fail("ranking Sub-18 mal formado"); }
 for (const e of (A.ev && A.ev.nac) || []) if (!e.id || !e.n || !/^\d{4}-\d\d-\d\d$/.test(e.a || "")) fail(`torneo nacional mal formado: ${JSON.stringify(e)}`);
+{ // NCAA y Nacional no se mezclan: ningún id de resultados nacionales puede ser de una jugadora NCAA
+  const ncaaIds = new Set([...html.matchAll(/\{id:"([a-z0-9]+)",n:"/g)].map(m => m[1]));
+  for (const pid of Object.keys(A.res.nac)) if (ncaaIds.has(pid)) fail(`la jugadora NCAA ${pid} tiene resultados en la vista Nacional`);
+  const nacIds = [...html.matchAll(/\{"id": "([a-z0-9]+)", "n": "/g)].map(m => m[1]);
+  for (const pid of nacIds) if (ncaaIds.has(pid)) fail(`la jugadora ${pid} está en las dos listas (NCAA y Nacional)`);
+}

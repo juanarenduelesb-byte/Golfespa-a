@@ -694,6 +694,16 @@ def main():
     before = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl")}, sort_keys=True)
     auto["errores"] = []
     pls, sched = site_data()
+    # NCAA y Nacional no se mezclan nunca: una jugadora de la NCAA no puede figurar también en la lista nacional,
+    # ni por id ni por nombre, aunque jueguen el mismo torneo.
+    ncaa_pl = [p for p in pls if p["mode"] == "ncaa"]
+    dup = [p for p in pls if p["mode"] == "nac" and any(q["id"] == p["id"] or same_person(q["n"], p["n"]) for q in ncaa_pl)]
+    if dup:
+        log("::warning::Jugadoras en las dos listas (se tratan solo como NCAA): " + ", ".join(p["n"] for p in dup))
+    pls = [p for p in pls if p not in dup]
+    nac_ids = {p["id"] for p in pls if p["mode"] == "nac"}
+    for pid in [k for k in auto["res"]["nac"] if k not in nac_ids]:
+        del auto["res"]["nac"][pid]  # limpia resultados nacionales de quien no es nacional
     log(f"Web: {sum(p['mode']=='ncaa' for p in pls)} jugadoras NCAA, {sum(p['mode']=='nac' for p in pls)} nacionales, {len(sched)} calendarios de universidad")
 
     for name, fn in [("Clippd", lambda: run_clippd(cfg, pls, sched, auto, estado)),
