@@ -18,3 +18,5 @@ const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/scri
 scripts.forEach((s, i) => { try { new Function(s); } catch (e) { fail(`index.html, script ${i + 1}: ${e.message}`); } });
 if (A.errores && A.errores.length) console.log("::warning::Fuentes con fallos: " + A.errores.join(" | "));
 console.log(`OK · actualizado ${A.upd} · ${scripts.length} scripts · ${Object.keys(A.res.nac).length + Object.keys(A.res.ncaa).length} jugadoras con resultados automáticos`);
+if (A.rank_girl) { const rg = A.rank_girl; if (!rg.t || !rg.d || !Array.isArray(rg.rows) || rg.rows.length < 10) fail("ranking Sub-18 mal formado"); }
+for (const e of (A.ev && A.ev.nac) || []) if (!e.id || !e.n || !/^\d{4}-\d\d-\d\d$/.test(e.a || "")) fail(`torneo nacional mal formado: ${JSON.stringify(e)}`);

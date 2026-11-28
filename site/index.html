@@ -593,7 +593,11 @@ const catOf=by=>{if(!by)return "Por confirmar";const a=new Date().getFullYear()-
  const mk=e=>Object.assign(E(e.id,e.n,e.a,e.b,e.loc,"",e.fmt||"stroke",e.par||null),e.ind?{ind:true}:{},e.only?{only:e.only}:{},e.src?{src:e.src}:{});
  /* torneos nuevos: NCAA por universidad, nacional en la lista común */
  const evN=(A.ev&&A.ev.ncaa)||{};for(const[u,list]of Object.entries(evN)){if(!S[u])continue;list.forEach(e=>{if(!S[u].some(x=>x.id===e.id))S[u].push(mk(e));});sortEv(S[u]);}
- ((A.ev&&A.ev.nac)||[]).forEach(e=>{if(!NAC_EV.some(x=>x.id===e.id))NAC_EV.push(mk(e));});
+ ((A.ev&&A.ev.nac)||[]).forEach(e=>{if(!NAC_EV.some(x=>x.id===e.id))NAC_EV.push(mk(e));});sortEv(NAC_EV);
+ /* resultado del equipo de cada universidad (Clippd) */
+ for(const[u,byEv]of Object.entries(A.team||{})){if(!S[u])continue;for(const[eid,txt]of Object.entries(byEv)){const e=S[u].find(x=>x.id===eid);if(e&&txt)e.team=txt;}}
+ /* ranking nacional Sub-18 (RFEG), cuando hay uno nuevo */
+ if(A.rank_girl&&A.rank_girl.rows&&A.rank_girl.rows.length)Object.assign(RANK_GIRL,A.rank_girl);
  /* ranking WAGR de esta semana */
  for(const[ym,snap]of Object.entries(A.wh||{}))WAGR_H[ym]=Object.assign(WAGR_H[ym]||{},snap);
  const nm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
@@ -602,22 +606,28 @@ const catOf=by=>{if(!by)return "Por confirmar";const a=new Date().getFullYear()-
   for(const[pid,evs]of Object.entries((A.res||{})[m]||{})){const p=byId[pid];if(!p)continue;p.res=p.res||{};
    for(const[eid,r]of Object.entries(evs)){const cur=p.res[eid];
     /* La fuente oficial (Clippd, LET, RFEG) manda: corrige también errores de lo escrito a mano. Se conserva el texto de partido si lo había. */
-    p.res[eid]=Object.assign({auto:true},cur&&cur.match?{match:cur.match}:{},r);
+    const out=Object.assign({auto:true},cur&&cur.match?{match:cur.match}:{},r);
+    /* empate en la fuente pero puesto resuelto a mano (desempate o playoff): se respeta el puesto escrito */
+    if(cur&&!cur.auto&&!r.live&&/^T\d+$/.test(String(r.pos))&&/^\d+$/.test(String(cur.pos))&&cur.tp===r.tp){const t0=+String(r.pos).slice(1),c0=+cur.pos;if(c0>=t0&&c0<=t0+5)out.pos=cur.pos;}
+    p.res[eid]=out;
     if(p.ev&&!p.ev.includes(eid))p.ev.push(eid);
     /* que el torneo aparezca en su calendario aunque no estuviera previsto para ella */
     if(m==="ncaa"&&S[p.u]){let e=S[p.u].find(x=>x.id===eid);
      if(!e){const src=[].concat(...Object.values(S)).find(x=>x.id===eid);if(src){e=Object.assign({},src,{only:[p.id]});S[p.u].push(e);sortEv(S[p.u]);}}
      else if(e.only&&!e.only.includes(p.id))e.only.push(p.id);}
     /* palmarés: victorias y podios nuevos de torneos individuales de stroke play ya terminados */
+    const all=[].concat(...Object.values(DATA[m].S)).concat(m==="nac"?NAC_EV:[]);const ev=all.find(x=>x.id===eid);
+    if(r.bestAm&&!r.live&&ev){p.hl=p.hl||[];const line=r.bestAm+" en el "+ev.n+(r.pos&&r.pos!=="—"?" ("+r.pos+")":"");if(!p.hl.some(h=>nm(h).includes(nm(r.bestAm))&&nm(h).includes(nm(ev.n).split(" ").slice(0,3).join(" "))))p.hl.unshift(line);}
     const n=parseInt(String(r.pos).replace(/^T/,""),10);if(r.live||!(n>=1&&n<=3))continue;
-    const all=[].concat(...Object.values(DATA[m].S)).concat(m==="nac"?NAC_EV:[]);const ev=all.find(x=>x.id===eid);if(!ev||ev.fmt!=="stroke")continue;
+    if(!ev||ev.fmt!=="stroke")continue;
     p.hl=p.hl||[];
-    const words=nm(ev.n).split(/[^a-z0-9]+/).filter(w=>w.length>3&&!/^(invitational|intercollegiate|collegiate|classic|presented|championship|women)$/.test(w)).slice(0,2);
+    const words=nm(ev.n).split(/[^a-z0-9]+/).filter(w=>w.length>3&&!/^(invitational|intercollegiate|collegiate|classic|presented|championship|women|campeonato|torneo|open)$/.test(w)).slice(0,2).map(w=>w.slice(0,5)); /* raíz de 5 letras: Catalunya = Cataluña */
     const B=new Date(ev.b+"T12:00:00"),when=/\d{4}/.test(ev.n)?"":" en "+MS[B.getMonth()]+" de "+B.getFullYear();
-    const art=/^the\s/i.test(ev.n)?"":"el ";
+    const art=/^the\s/i.test(ev.n)?"":/^(copa|liga|final|semana|vuelta|ronda)\b/i.test(ev.n)?"la ":"el ";
     const tp=r.tp==null?"":r.tp===0?" con el par":" con "+(r.tp>0?"+":"−")+Math.abs(r.tp);
     const line=n===1?(String(r.pos).startsWith("T")?"Ganó (empatada) ":"Ganó ")+art+ev.n+when+tp:(String(r.pos).startsWith("T")?"T"+n:n+".ª")+" en "+art+ev.n+when+tp;
-    const i=words.length?p.hl.findIndex(h=>words.every(w=>nm(h).includes(w))):-1;
+    const yr=String(B.getFullYear()),sameYear=h=>{const ys=h.match(/20\d\d/g);return !ys||ys.includes(yr);};
+    const i=words.length?p.hl.findIndex(h=>words.every(w=>nm(h).includes(w))&&sameYear(h)):-1;
     if(i<0){p.hl.unshift(line);continue;}
     /* ya lo mencionaba: si el puesto escrito no coincide con el oficial, se corrige la línea */
     const old=p.hl[i],posTxt=(old.match(/\b(T?\d+)(\.?[ºª])?\s+(en|del|de la)\b/)||[])[1],won=/gan[oó]|campeona|victori|t[ií]tulo/i.test(old);

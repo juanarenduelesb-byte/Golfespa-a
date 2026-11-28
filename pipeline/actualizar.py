@@ -176,6 +176,31 @@ def clippd_board(tid):
     return rows, len(ranked)
 
 
+def fmt_tp(n):
+    return "E" if n == 0 else (f"+{n}" if n > 0 else f"−{abs(n)}")
+
+
+def clippd_teams(tid):
+    """Clasificación por equipos: filas de la página de equipos sin jugadora (playerId null)."""
+    u = fetch(f"{CLIPPD}/tournaments/{tid}/scoring/team").replace('\\"', '"')
+    out = {}
+    for m in re.finditer(r'\{"schoolId":"(\d+)","schoolName":"([^"]*)"', u):
+        seg = u[m.end():m.end() + 1500]
+        if not re.match(r'.{0,600}?"playerId":null', seg, re.S) or m.group(1) in out:
+            continue
+        seg = seg[seg.index('"playerId":null'):]
+        g = lambda rx: (re.search(rx, seg) or [None, None])[1]
+        rank = g(r'"currentRank":(\d+)')
+        out[m.group(1)] = {"name": m.group(2), "rank": int(rank) if rank else None,
+                           "total": int(g(r'"totalScore":(-?\d+)')) if g(r'"totalScore":(-?\d+)') else None,
+                           "round": int(g(r'"currentRound":(\d+)') or 0), "done": g(r'"holeThrough":"?([^",]*)') in ("18", "F")}
+    rows = [x for x in out.values() if x["rank"]]
+    ties(rows)
+    for x in out.values():
+        x.setdefault("pos", "—")
+    return out
+
+
 def match_event(sched_uni, extra_uni, t):
     """Busca en el calendario de la universidad el torneo de Clippd (misma semana y nombre parecido)."""
     a = d(t["startDate"])
@@ -200,6 +225,9 @@ def run_clippd(cfg, pls, sched, auto, estado):
     ncaa = {p["id"]: p for p in pls if p["mode"] == "ncaa"}
     by_cid = {c: pid for pid, c in cids.items() if pid in ncaa}
     schools = estado.setdefault("escuelas", {})            # pid -> schoolId de Clippd
+    if not estado.get("repaso_equipos"):                   # primera vez con resultados de equipo: repasa la temporada
+        ARGS.add("--temporada")
+        estado["repaso_equipos"] = TODAY.isoformat()
     frm = "2026-08-15" if "--temporada" in ARGS else (TODAY - timedelta(days=12)).isoformat()
     to = (TODAY + timedelta(days=120)).isoformat()
     tours = clippd_tournaments(frm, to)
@@ -252,6 +280,22 @@ def run_clippd(cfg, pls, sched, auto, estado):
             eid_for[pid] = eid
         if not rows:
             continue
+        # Resultado del equipo de cada universidad con española (6.º dato del torneo en la web)
+        team_unis = {ncaa[p]["u"]: (schools.get(p), eid_for[p]) for p in eid_for if schools.get(p) in cs}
+        if team_unis:
+            try:
+                teams = clippd_teams(tid)
+                n_t = sum(1 for x in teams.values() if x["rank"])
+                for uni, (sid, eid) in team_unis.items():
+                    tm = teams.get(sid)
+                    if not tm or not tm["rank"]:
+                        continue
+                    txt = f'{tm["pos"]}.º de {n_t}' + (f' ({fmt_tp(tm["total"])})' if tm["total"] is not None else "")
+                    if live and not tm["done"]:
+                        txt += f' · V{tm["round"]} en juego'
+                    auto["team"].setdefault(uni, {})[eid] = txt
+            except Exception as e:
+                auto["errores"].append(f"Clippd equipos {tid}: {e}")
         for r in rows:  # aprende la universidad de cada jugadora para ver sus torneos futuros
             if r["cid"] in by_cid and r["school"]:
                 schools[by_cid[r["cid"]]] = r["school"]
@@ -304,6 +348,8 @@ def run_let(cfg, pls, auto):
         ties(ranked)
         field = len(E)
         live = TODAY <= b
+        ams = [(r, e) for r, e in zip(rows, E) if e.get("pro_ind") == "Am" and e.get("nationality") == "ESP" and r["done"]]
+        best_es = min(ams, key=lambda x: (x[0]["tp"] if x[0]["tp"] is not None else 999, -len(x[0]["done"])))[0] if ams else None
         web = f.get("web", "https://ladieseuropeantour.com/")
         for p in pls:
             if p["mode"] not in f.get("modes", ["nac", "ncaa"]):
@@ -319,9 +365,18 @@ def run_let(cfg, pls, auto):
                 out["pos"] = "RET"
             if r["done"] and not live:
                 out["tot"] = sum(int(x) for x in r["done"])
+            notes = []
             if live:
                 out["live"] = True
-                out["note"] = "Provisional" + (f" · vuelta {r['cur']}, hoyo {r['thru']}" if 0 < r["thru"] < 18 else "")
+                notes.append("Provisional" + (f" · vuelta {r['cur']}, hoyo {r['thru']}" if 0 < r["thru"] < 18 else ""))
+            if best_es is r and len(ams) > 1:
+                out["bestAm"] = f.get("premio", "Mejor amateur española")
+                notes.append(("Va primera" if live else "Ganó") + " entre las amateurs españolas" + (f' ({f["premio"]})' if f.get("premio") else ""))
+            elif best_es and len(ams) > 1:
+                who_best = re.sub(r" *\(.*?\)", "", best_es["name"])
+                notes.append(f"Mejor amateur española: {who_best} ({fmt_tp(best_es['tp'])})")
+            if notes:
+                out["note"] = " · ".join(notes)
             auto["res"][p["mode"]].setdefault(p["id"], {})[f["event"]] = out
             log(f"LET {f['event']}: {p['n']} {out['pos']} ({out['tp']})")
 
@@ -405,6 +460,224 @@ def run_lgs(cfg, pls, auto):
             log(f"RFEG {f['event']}: {p['n']} {r['pos']}")
 
 
+
+# ------------------------------------------- RFEG: torneos nuevos, sin apuntarlos
+
+MESES = {m: i + 1 for i, m in enumerate(["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                                          "septiembre", "octubre", "noviembre", "diciembre"])}
+
+
+def nac_events():
+    """Torneos nacionales que ya tiene la web (NAC_EV y NAC_CAL) y los torneos de cada jugadora nacional."""
+    t = (SITE / "index.html").read_text(encoding="utf-8")
+    evs = []
+    for const in ("const NAC_EV=", "const NAC_CAL="):
+        i = t.index(const)
+        j = t.index("];", i)
+        evs += [{"id": e[0], "n": e[1], "a": e[2], "b": e[3] or e[2]}
+                for e in re.findall(r'E\("([^"]+)","([^"]*)","(\d{4}-\d\d-\d\d)","(\d{4}-\d\d-\d\d)?"', t[i:j])]
+    pev = {}
+    for m in re.finditer(r'\{"id": "([a-z0-9]+)", "n": "[^"]*".*?"ev": \[([^\]]*)\]', t):
+        pev[m.group(1)] = re.findall(r'"([^"]+)"', m.group(2))
+    return evs, pev
+
+
+def rfeg_info(tid):
+    t = fetch(f"https://rfegolf.livegolfscoring.es/torneos/clasificacion/{tid}")
+    title = html.unescape(re.sub(r"\s+", " ", (re.search(r"<title>(.*?)</title>", t, re.S) or [None, ""])[1])).split(" - Real Federación")[0].strip()
+    if not title:
+        return None
+    yr = int((re.search(r"(20\d\d)", title) or [None, TODAY.year])[1])
+    m = re.search(r"Del (\d{1,2}) (\w+) al (\d{1,2}) (\w+)", t) or re.search(r"(\d{1,2}) (\w+)", t)
+    a = b = None
+    try:
+        if m and m.re.groups == 4:
+            a = date(yr, MESES[m.group(2).lower()], int(m.group(1))); b = date(yr, MESES[m.group(4).lower()], int(m.group(3)))
+        elif m:
+            a = b = date(yr, MESES[m.group(2).lower()], int(m.group(1)))
+    except (KeyError, ValueError):
+        pass
+    campo = (re.search(r"Campo: ([^,<]+)", t) or [None, ""])[1].strip()
+    return {"title": title, "a": a.isoformat() if a else None, "b": b.isoformat() if b else None, "loc": campo, "rows": t.count('id="jugador-')}
+
+
+def run_rfeg_scan(pls, auto, estado):
+    st = estado.setdefault("rfeg", {"ultimo": 393, "torneos": {}})
+    known, pev = nac_events()
+    nac = [p for p in pls if p["mode"] == "nac"]
+    # 1) números nuevos: se avanza hasta encontrar 5 seguidos vacíos
+    tid, empty = st["ultimo"] + 1, 0
+    while empty < 5 and tid < st["ultimo"] + 60:
+        info = rfeg_info(tid)
+        if info:
+            st["torneos"][str(tid)] = info
+            st["ultimo"] = tid
+            empty = 0
+            log(f"RFEG {tid}: {info['title']} ({info['a']})")
+        else:
+            empty += 1
+        tid += 1
+    # 2) torneos femeninos en juego, recién terminados o aún sin leer
+    for tid, info in sorted(st["torneos"].items(), key=lambda x: int(x[0])):
+        if re.search(r"masculin|caballeros|senior masculino|golf adaptado", info["title"], re.I) or not info.get("a"):
+            continue
+        a, b = d(info["a"]), d(info["b"])
+        if a > TODAY or (b < TODAY - timedelta(days=3) and info.get("leido")):
+            continue
+        url = f"https://rfegolf.livegolfscoring.es/torneos/clasificacion/{tid}"
+        try:
+            rows = read_lgs(url)
+        except Exception as e:
+            if "tabla" not in str(e):
+                auto["errores"].append(f"RFEG {tid}: {e}")
+            info["leido"] = b < TODAY
+            continue
+        hits = [(p, next((r for r in rows if same_person(p["n"], r["name"])), None)) for p in nac]
+        hits = [(p, r) for p, r in hits if r]
+        info["leido"] = b < TODAY and bool(rows)
+        if not hits:
+            continue
+        # ¿ya existe en la web? misma fecha de inicio (±1 día) y alguna palabra del nombre en común
+        words = {w for w in norm(info["title"]) if len(w) > 4} - {"campeonato", "espana", "femenino", "torneo"}
+        eid = next((e["id"] for e in known if abs((d(e["a"]) - a).days) <= 1 and (words & set(norm(e["n"])) or e["a"] == info["a"])), None)
+        if not eid:
+            eid = next((e["id"] for e in auto["ev"]["nac"] if e["id"] == "r" + tid), None) or "r" + tid
+            if not any(e["id"] == eid for e in auto["ev"]["nac"]):
+                auto["ev"]["nac"].append({"id": eid, "n": info["title"], "a": info["a"], "b": info["b"],
+                                          "loc": info["loc"] or "Sede por confirmar", "fmt": "stroke", "src": url})
+                log(f"  + torneo nacional nuevo: {info['title']}")
+        # si el torneo estaba solo en el calendario futuro (NAC_CAL), se pasa a la lista de torneos jugados
+        cal_only = [e for e in known if e["id"] == eid and eid not in {x for v in pev.values() for x in v}]
+        if cal_only and not any(e["id"] == eid for e in auto["ev"]["nac"]):
+            e0 = cal_only[0]
+            auto["ev"]["nac"].append({"id": eid, "n": e0["n"], "a": e0["a"], "b": e0["b"], "loc": info["loc"] or "", "fmt": "stroke", "src": url})
+        live = TODAY <= b
+        for p, h in hits:
+            r = {"pos": h["pos"] or "—", "rounds": h["rounds"], "tp": h["tp"], "field": len(rows),
+                 "holes": 18 * len(h["rounds"]) or None, "src": url}
+            if h["tot"]:
+                r["tot"] = h["tot"]
+            if live:
+                r["live"] = True
+                r["note"] = "Provisional" + (f' · hoyo {h["hoyo"]}' if h["hoyo"] not in ("", "18", "F") else "")
+            auto["res"]["nac"].setdefault(p["id"], {})[eid] = r
+        log(f"RFEG {tid} {info['title']}: {len(hits)} jugadoras")
+
+
+# -------------------------- WAGR: torneos internacionales y profesionales (nacional)
+
+WAGR_API = "https://worldgolfranking2021api.wagr.com/api/wagr"
+
+
+def run_wagr_events(pls, auto, estado):
+    """Resultados de las jugadoras nacionales fuera de la RFEG (extranjero y profesionales), según el WAGR."""
+    known, pev = nac_events()
+    allev = known + auto["ev"]["nac"]
+    q = urllib.parse.urlencode({"rankingsType": 1, "pageNumber": 1, "week": 0, "year": 0, "region": 0, "countries": 3, "playerName": "",
+                                "county": "", "pageSize": 2000, "playerIDs": "", "age": "", "asOfDate": "", "includeFirstStats": "false",
+                                "sortString": "", "isRangeUnder": "false", "isRangeOver": "false", "isThisAgeOnly": "false"})
+    L = [x for x in fetch_json(f"{WAGR_API}/rankings/getRankings?{q}")["rankingLandingModels"] if x.get("gender") == "F"]
+    frm = (TODAY - timedelta(days=60 if "--temporada" in ARGS else 21))
+    evinfo = {}
+    q2 = urllib.parse.urlencode({"gender": "F", "pageNumber": 1, "pageSize": 2000, "startDate": frm.isoformat(), "endDate": TODAY.isoformat(),
+                                 "sortString": "eventStartDate asc", "includeMixtGenderEvents": "true", "country": "", "county": "", "eventType": "",
+                                 "powerLower": 0, "powerUpper": 0, "professionalEvents": 0, "amateurEvents": 0, "region": "", "searchText": "",
+                                 "strength": "", "tab": "", "week": 0, "year": ""})
+    for e in fetch_json(f"{WAGR_API}/events/getEvents?{q2}").get("events", []):
+        evinfo[e["eventId"]] = e
+    n = 0
+    ncaa_ids = {p["id"] for p in pls if p["mode"] == "ncaa"}
+    for p in [p for p in pls if p["mode"] == "nac" and p["id"] not in ncaa_ids]:  # las de la NCAA ya tienen sus torneos allí
+        hit = [x for x in L if same_person(p["n"], x["playerFullName"])]
+        if len(hit) != 1:
+            continue
+        w = hit[0]
+        prof = f"https://www.wagr.com/playerprofile/{w['playerProfileLink']}"
+        evs = fetch_json(f"{WAGR_API}/playerprofile/getPlayerEvents?profileId={w['playerId']}&tab=Counting&pageSize=60&pageNumber=1").get("playerProfileEvents", [])
+        mine = set(pev.get(p["id"], [])) | set(auto["res"]["nac"].get(p["id"], {}))
+        for e in evs:
+            info = evinfo.get(e["eventId"])
+            if not info:
+                continue  # fuera de la ventana de fechas
+            a, b = info["eventStartDate"][:10], info["eventEndDate"][:10]
+            pos = str(e.get("finishPosition") or "").strip()
+            spain = (e.get("country") or "") == "Spain"
+            pro = (e.get("type") or "") == "Pro"
+            if spain and not pro and pos != "1":
+                continue  # en España ya lo cubre la RFEG; los regionales solo si gana
+            # ¿ya lo tiene (mismo torneo por fechas)?
+            same = [x for x in allev if x["id"] in mine and abs((d(x["a"]) - d(a)).days) <= 2]
+            if same:
+                continue
+            eid = f"w{e['eventId']}"
+            if not any(x["id"] == eid for x in auto["ev"]["nac"]):
+                auto["ev"]["nac"].append({"id": eid, "n": info["eventName"].strip(), "a": a, "b": b,
+                                          "loc": " · ".join(x for x in [info.get("course") or "", info.get("country") or ""] if x),
+                                          "fmt": "stroke", "src": prof})
+                allev.append({"id": eid, "n": info["eventName"], "a": a, "b": b})
+            auto["res"]["nac"].setdefault(p["id"], {})[eid] = {"pos": pos or "—", "rounds": [], "tp": None,
+                                                                 "note": "Puesto según WAGR" + (" · torneo profesional" if pro else ""), "src": prof}
+            n += 1
+            log(f"WAGR: {p['n']} {pos} en {info['eventName']} ({a})")
+    log(f"WAGR torneos: {n} resultados nuevos de jugadoras nacionales")
+
+
+# ----------------------------------------------- RFEG: Ranking Nacional Sub-18
+
+def run_rank_girl(pls, auto):
+    t = fetch("https://rfegolf.es/competiciones/rankings-golf")
+    cards = []
+    for m in re.finditer(r'eqf-doc-date">(\d\d)/(\d\d)/(\d{4})</span>.{0,400}?eqf-doc-title">(Ranking Nacional Sub-18 Femenino[^<]*)</span>.{0,2500}?href="(https://media\.rfegolf\.es/[^"]+\.pdf)"', t, re.S):
+        cards.append((date(int(m.group(3)), int(m.group(2)), int(m.group(1))), html.unescape(m.group(4)).strip(), m.group(5)))
+    if not cards:
+        raise ValueError("no encuentro el ranking en rfegolf.es")
+    when, title, pdf = max(cards)
+    d_txt = f"{when.day} {MES[when.month - 1]} {when.year}"
+    title_txt = title.replace(" - ", " · ")
+    cur = auto.get("rank_girl") or {}
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    if (cur.get("t") == title_txt and cur.get("d") == d_txt) or (f't:"{title_txt}",d:"{d_txt}"' in page and not cur):
+        return
+    import subprocess, tempfile
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        with urllib.request.urlopen(urllib.request.Request(pdf, headers=UA), timeout=60) as r:
+            f.write(r.read()); f.flush()
+        import shutil
+        if not shutil.which("pdftotext"):  # en GitHub se instala solo cuando hace falta (hay ranking nuevo)
+            subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils", shell=True, check=True)
+        txt = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, check=True).stdout
+    rows, last = [], None
+    tc = lambda s: " ".join(w[:1].upper() + w[1:].lower() if not w.isdigit() else w for w in s.split())
+    for line in txt.splitlines():
+        m = re.match(r"^\s*(\d+)?\s+([A-ZÁÉÍÓÚÑÜ][A-ZÁÉÍÓÚÑÜa-záéíóúñü' \-]+),\s+(.+?)\s{2,}(Girl|Cadete|Infantil|Alev\w+|Benjam\w+)\s+\d", line)
+        if not m:
+            continue
+        nums = re.findall(r"\b(\d+)\s*$", line)
+        if not nums:
+            continue
+        pos = m.group(1) or ("T" + last.lstrip("T") if last else "T1")
+        if m.group(1):
+            last = m.group(1)
+        else:
+            if rows and not rows[-1][0].startswith("T"):
+                rows[-1][0] = "T" + rows[-1][0]
+        name = tc(m.group(3).strip()) + " " + "-".join(tc(x) for x in m.group(2).strip().split("-"))
+        pid = next((p["id"] for p in pls if p["mode"] == "nac" and same_person(p["n"], name)), None)
+        rows.append([pos, name, int(nums[0]), pid])
+    if len(rows) < 10:
+        raise ValueError(f"el PDF del ranking solo dio {len(rows)} filas")
+    auto["rank_girl"] = {"t": title_txt, "d": d_txt, "src": pdf, "next": "", "rows": rows}
+    log(f"Ranking Sub-18: {title_txt} ({d_txt}), {len(rows)} jugadoras; top 3: {[r[1] for r in rows[:3]]}")
+
+def daily(estado, key, fn):
+    """Fuentes que cambian como mucho una vez por semana: se miran una vez al día."""
+    hoy = TODAY.isoformat()
+    if estado.get("diario", {}).get(key) == hoy and "--temporada" not in ARGS:
+        return
+    fn()
+    estado.setdefault("diario", {})[key] = hoy
+
+
 # -------------------------------------------------------------------- main
 
 def main():
@@ -414,11 +687,11 @@ def main():
     auto_p = SITE / "auto.js"
     old = auto_p.read_text(encoding="utf-8")
     auto = json.loads(old[old.index("{"):old.rindex("}") + 1])
-    for k, v in {"res": {"ncaa": {}, "nac": {}}, "ev": {"ncaa": {}, "nac": []}, "wagr": {}, "wh": {}}.items():
+    for k, v in {"res": {"ncaa": {}, "nac": {}}, "ev": {"ncaa": {}, "nac": []}, "wagr": {}, "wh": {}, "team": {}, "rank_girl": None}.items():
         auto.setdefault(k, v)
     auto["res"].setdefault("ncaa", {}); auto["res"].setdefault("nac", {})
     old_upd = auto.get("upd")
-    before = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh")}, sort_keys=True)
+    before = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl")}, sort_keys=True)
     auto["errores"] = []
     pls, sched = site_data()
     log(f"Web: {sum(p['mode']=='ncaa' for p in pls)} jugadoras NCAA, {sum(p['mode']=='nac' for p in pls)} nacionales, {len(sched)} calendarios de universidad")
@@ -426,7 +699,10 @@ def main():
     for name, fn in [("Clippd", lambda: run_clippd(cfg, pls, sched, auto, estado)),
                      ("LET", lambda: run_let(cfg, pls, auto)),
                      ("WAGR", lambda: run_wagr(pls, auto)),
-                     ("RFEG", lambda: run_lgs(cfg, pls, auto))]:
+                     ("RFEG", lambda: run_lgs(cfg, pls, auto)),
+                     ("RFEG torneos", lambda: run_rfeg_scan(pls, auto, estado)),
+                     ("WAGR torneos", lambda: daily(estado, "wagr_torneos", lambda: run_wagr_events(pls, auto, estado))),
+                     ("Ranking Sub-18", lambda: daily(estado, "ranking_sub18", lambda: run_rank_girl(pls, auto)))]:
         try:
             fn()
         except Exception as e:  # una fuente caída no tumba a las demás
@@ -435,7 +711,7 @@ def main():
 
     auto["upd"] = f"{TODAY.day} {MES[TODAY.month - 1]}"
     auto["rev"] = NOW.isoformat(timespec="seconds")
-    changed = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh")}, sort_keys=True) != before
+    changed = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl")}, sort_keys=True) != before
     if "--prueba" in ARGS:
         Path("/tmp/auto_prueba.json").write_text(json.dumps(auto, ensure_ascii=False))
         log("Prueba: no se escribe nada (resultado en /tmp/auto_prueba.json).")
