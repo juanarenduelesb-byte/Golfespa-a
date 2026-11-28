@@ -157,18 +157,199 @@
   const CAT_ORD = ["Absoluta", "Girl", "Cadete", "Infantil", "Alevín", "Benjamín", "Por confirmar"];
   const catOrder = c => { const i = CAT_ORD.indexOf(c); return i < 0 ? 99 : i; };
 
+  /* ---------- dashboard personal: todo lo que hay de una jugadora ---------- */
+  const PD_KEYS = [
+    ["tp", "Sobre el par"], ["birdies", "Birdies/vuelta"], ["bogeys", "Bogeys/vuelta"], ["dbl", "Dobles+/vuelta"],
+    ["gir", "Greenes en regulación"], ["fir", "Calles"], ["scr", "Scrambling"], ["putts", "Putts/vuelta"], ["threep", "3-putts/vuelta"],
+    ["par3", "Media pares 3"], ["par4", "Media pares 4"], ["par5", "Media pares 5"],
+  ];
+  /* umbral por debajo del cual un cambio se considera ruido */
+  const NOISE = { tp: 0.5, score: 0.5, birdies: 0.25, bogeys: 0.3, dbl: 0.15, gir: 2, fir: 2.5, scr: 3, putts: 0.4, threep: 0.15, par3: 0.04, par4: 0.03, par5: 0.05, birdiePct: 1, sd: 0.3, sgTot: 0.4 };
+  const pdCache = new Map();
+  const perRound = r => { if (!pdCache.has(r.id)) pdCache.set(r.id, E.compute([r], "todas")); return pdCache.get(r.id); };
+  const mval = (m, k) => (k === "sgTot" ? (m.sg ? m.sg.tot : null) : m[k]);
+  function delta(k, now, ref, opts = {}) {
+    if (now == null || ref == null) return "";
+    const d = now - ref, M = E.METRICS[k] || { low: k === "sd", d: 2 };
+    const thr = NOISE[k] ?? 0.2;
+    const good = M.low ? d < 0 : d > 0;
+    if (Math.abs(d) < thr) return `<span class="dl eq" title="Cambio pequeño: dentro de lo normal">≈ ${opts.abs ? "" : fs(d, M.d > 1 ? 2 : 1)}</span>`;
+    return `<span class="dl ${good ? "up" : "dn"}">${d > 0 ? "▲" : "▼"} ${fs(d, M.d > 1 ? 2 : 1)}</span>`;
+  }
+  function fmtK(k, v) { if (v == null) return "—"; const M = E.METRICS[k]; if (!M) return f(v, 2); return k === "tp" ? fs(v, 2) : f(v, M.d) + M.u; }
+  function linReg(ys) { const n = ys.length; if (n < 3) return null; const xs = ys.map((_, i) => i), mx = (n - 1) / 2, my = ys.reduce((a, b) => a + b, 0) / n; let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; } return { slope: sxy / sxx, r2: syy ? (sxy * sxy) / (sxx * syy) : 0 }; }
+  const rollMean = (a, w) => a.map((_, i) => { const s = a.slice(Math.max(0, i - w + 1), i + 1).filter(v => v != null); return s.length ? s.reduce((x, y) => x + y, 0) / s.length : null; });
+  function sparkline(vals, low) {
+    const v = vals.filter(x => x != null); if (v.length < 2) return "";
+    const W = 220, H = 46, P = 4, lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+    const X = i => P + ((W - 2 * P) * i) / (vals.length - 1), Y = y => P + ((H - 2 * P) * (low ? y - lo : hi - y)) / span;
+    const pts = vals.map((y, i) => (y == null ? null : `${X(i)},${Y(y)}`)).filter(Boolean).join(" ");
+    const lastI = vals.length - 1;
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${vals[lastI] != null ? `<circle cx="${X(lastI)}" cy="${Y(vals[lastI])}" r="3" fill="var(--accent)"/>` : ""}</svg>`;
+  }
+  function timeChart(list, avg) {
+    const pts = list.filter(r => r.date);
+    if (pts.length < 2) return `<p class="muted">Hacen falta al menos dos vueltas con fecha.</p>`;
+    const W = 860, H = 260, L = 42, R = 14, T = 14, B = 34;
+    const ts = pts.map(r => Date.parse(r.date)), t0 = Math.min(...ts), t1 = Math.max(...ts) === t0 ? t0 + 864e5 : Math.max(...ts);
+    const roll = rollMean(pts.map(r => r.tp), 5);
+    const ys = pts.map(r => r.tp).concat(roll.filter(v => v != null), [0]);
+    const [lo, hi] = niceRange(Math.min(...ys), Math.max(...ys), 0.1);
+    const X = t => L + ((W - L - R) * (t - t0)) / (t1 - t0), Y = v => T + ((H - T - B) * (hi - v)) / (hi - lo);
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución vuelta a vuelta">`;
+    const step = Math.max(1, Math.ceil((hi - lo) / 7));
+    for (let v = Math.ceil(lo); v <= hi; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line${v === 0 ? "2" : ""})" stroke-width="${v === 0 ? 1.3 : 0.7}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v > 0 ? "+" + v : v}</text>`;
+    const marks = [];
+    if (t1 - t0 < 120 * 864e5) { const wk = Math.max(1, Math.ceil((t1 - t0) / 864e5 / 7 / 9)); for (let t = t0; t <= t1 + 864e5; t += 7 * wk * 864e5) { const d = new Date(t); marks.push([t, `${d.getDate()} ${MESC[d.getMonth()]}`]); } }
+    else { const d0 = new Date(t0); d0.setDate(1); const months = []; for (let d = new Date(d0); d.getTime() <= t1; d.setMonth(d.getMonth() + 1)) if (d.getTime() >= t0 - 3 * 864e5) months.push(new Date(d)); const stM = Math.max(1, Math.ceil(months.length / 10)); months.forEach((d, i) => { if (!(i % stM)) marks.push([d.getTime(), `${MESC[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`]); }); }
+    marks.forEach(([t, l]) => { const x = X(t); s += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="var(--line)"/><text x="${x}" y="${H - B + 15}" text-anchor="middle" style="font-size:10px">${l}</text>`; });
+    if (avg != null) s += `<line x1="${L}" x2="${W - R}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="var(--fg3)" stroke-dasharray="5 4"/><text x="${W - R}" y="${Y(avg) - 5}" text-anchor="end" style="font-size:10px">su media ${fs(avg, 1)}</text>`;
+    pts.forEach((r, i) => (s += `<circle cx="${X(ts[i])}" cy="${Y(r.tp)}" r="4" fill="${r.type === "Práctica" ? "var(--c3)" : r.tp <= 0 ? "var(--good)" : "var(--c2)"}" opacity=".8"><title>${esc(`${dShort(r.date)} · ${r.event}${r.rnd ? " V" + r.rnd : ""} · ${r.score} (${ftp(r.tp)})${r.type === "Práctica" ? " · práctica" : ""}`)}</title></circle>`));
+    s += `<polyline points="${pts.map((r, i) => (roll[i] == null ? null : X(ts[i]) + "," + Y(roll[i]))).filter(Boolean).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round"/>`;
+    return s + "</svg>";
+  }
+  function playerDash(mode, p, rs) {
+    const PD = st.pd = st.pd || { basis: null, range: "all" };
+    const merged = E.mergeRounds(rs).filter(r => r.complete).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    const basis = PD.basis || E.basisFor(merged);
+    let rounds = merged.filter(r => basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type === "Práctica"));
+    if (PD.range === "12m" && rounds.length) { const last = rounds.filter(r => r.date).map(r => r.date).sort().pop(); if (last) { const lim = new Date(Date.parse(last) - 365 * 864e5).toISOString().slice(0, 10); rounds = rounds.filter(r => !r.date || r.date >= lim); } }
+    if (PD.range === "20") rounds = rounds.slice(-20);
+    const ctl = `<div class="row" style="justify-content:space-between">
+        <div class="row"><div class="seg" role="group" aria-label="Vueltas">${[["torneo", "Torneo"], ["todas", "Torneo + práctica"], ["practica", "Práctica"]].map(([k, l]) => `<button data-pdb="${k}" aria-pressed="${basis === k}">${l}</button>`).join("")}</div>
+        <div class="seg" role="group" aria-label="Periodo">${[["all", "Todo"], ["12m", "Últimos 12 meses"], ["20", "Últimas 20 vueltas"]].map(([k, l]) => `<button data-pdr="${k}" aria-pressed="${PD.range === k}">${l}</button>`).join("")}</div></div>
+        <button class="btn sm noprint" id="pdprint">Imprimir / PDF</button></div>`;
+    if (!rounds.length) return `<section class="card glass">${ctl}<p class="muted" style="margin-top:14px">No hay vueltas ${basis === "torneo" ? "de torneo " : basis === "practica" ? "de práctica " : ""}en este periodo. Cambia los filtros de arriba.</p></section>`;
+    const m = E.compute(rounds, "todas");
+    const n = m.n, last5 = rounds.slice(-5), prev = rounds.slice(0, -5);
+    const mR = E.compute(last5, "todas"), mPrev = prev.length >= 3 ? E.compute(prev, "todas") : null;
+    const half = Math.floor(n / 2), m1 = n >= 6 ? E.compute(rounds.slice(0, half), "todas") : null, m2 = n >= 6 ? E.compute(rounds.slice(n - half), "todas") : null;
+    const tps = rounds.map(r => r.score - r.par);
+    const reg = linReg(tps);
+    const allM = E.compute(merged, "todas");
+    /* forma y tendencia */
+    let formTxt, formCls;
+    if (n < 6) { formTxt = `Solo ${n} vuelta${n > 1 ? "s" : ""}: todavía no se puede hablar de forma.`; formCls = ""; }
+    else {
+      const d = mR.tp - (mPrev ? mPrev.tp : m.tp);
+      formCls = d <= -1 ? "good" : d >= 1 ? "bad" : "";
+      formTxt = d <= -1 ? `<b>Buena forma.</b> Sus últimas 5 vueltas (${fs(mR.tp, 1)} de media) son ${f(-d, 1)} golpes mejores que las anteriores (${fs(mPrev ? mPrev.tp : m.tp, 1)}).`
+        : d >= 1 ? `<b>Bajón de forma.</b> Sus últimas 5 vueltas (${fs(mR.tp, 1)} de media) son ${f(d, 1)} golpes peores que las anteriores (${fs(mPrev ? mPrev.tp : m.tp, 1)}).`
+        : `<b>Forma estable.</b> Sus últimas 5 vueltas (${fs(mR.tp, 1)}) están en línea con las anteriores (${fs(mPrev ? mPrev.tp : m.tp, 1)}).`;
+    }
+    let trTxt = "", trCls = "";
+    if (reg && n >= 8) {
+      const per10 = reg.slope * 10, hd = m1 && m2 ? m2.tp - m1.tp : 0;
+      const agree = Math.sign(per10) === Math.sign(hd) || Math.abs(hd) < 0.3;
+      if (!agree) trTxt = `<b>Sin tendencia clara:</b> la recta de todas las vueltas y la comparación entre mitades apuntan en direcciones distintas; hay vueltas sueltas muy buenas o muy malas que pesan mucho.`;
+      else if (Math.abs(per10) >= 1 && reg.r2 >= 0.1) { trCls = per10 < 0 ? "good" : "bad"; trTxt = `<b>${per10 < 0 ? "Mejorando" : "Empeorando"} de forma clara:</b> ${f(Math.abs(per10), 1)} golpes ${per10 < 0 ? "menos" : "más"} cada 10 vueltas (la tendencia explica el ${f(100 * reg.r2, 0)} % de la variación).`; }
+      else if (Math.abs(per10) >= 0.5) trTxt = `<b>Ligera ${per10 < 0 ? "mejora" : "pérdida"}:</b> ${f(Math.abs(per10), 1)} golpes cada 10 vueltas, pero con tanta variación entre vueltas no es concluyente.`;
+      else trTxt = `<b>Sin tendencia:</b> su nivel se mantiene a lo largo del periodo.`;
+    } else trTxt = `Hacen falta al menos 8 vueltas para medir la tendencia.`;
+    const kpi = (l, k, v, sub, ref) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${v}</div><div class="s">${sub}${ref != null ? " " + delta(k, mR[k], ref) : ""}</div></div>`;
+    const compCls = n >= 10 ? "" : "warn";
+    /* evolución por estadística */
+    const per = rounds.map(perRound);
+    const small = PD_KEYS.map(([k, l]) => {
+      const vals = per.map(x => mval(x, k));
+      const roll = rollMean(vals, Math.min(5, Math.max(2, Math.floor(n / 3))));
+      const M = E.METRICS[k];
+      const chg = m1 && m2 ? delta(k, m2[k], m1[k]) : "";
+      return `<div class="sm-card"><div class="row" style="justify-content:space-between;gap:6px"><span class="l">${esc(l)}</span>${chg}</div>
+        <div class="v">${fmtK(k, m[k])}${M.lpga ? `<span class="muted" style="font-size:11px;font-weight:500"> · LPGA ${fmtK(k, E.LPGA[M.lpga].avg)}</span>` : ""}</div>
+        <div class="spark">${sparkline(roll, M.low)}</div></div>`;
+    }).join("");
+    if (m.sg) { /* strokes gained si hay */ }
+    /* periodos (informes) */
+    const periods = rs.map(r => ({ r, x: E.compute(r.data.rounds.filter(z => basis === "todas" || (basis === "torneo" ? z.type === "Torneo" : z.type === "Práctica")), "todas") })).filter(o => o.x.n);
+    const pk = [["tp", "+/−"], ["birdies", "Birdies"], ["bogeys", "Bogeys"], ["dbl", "Dobles+"], ["gir", "GIR"], ["fir", "Calles"], ["scr", "Scr."], ["putts", "Putts"], ["threep", "3-putts"]];
+    const perTable = periods.length ? `<div class="tw"><table><thead><tr><th>Periodo</th><th>Fechas</th><th class="n">Vueltas</th>${pk.map(([, l]) => `<th class="n">${l}</th>`).join("")}</tr></thead><tbody>
+      ${periods.map((o, i) => `<tr><td><a href="#/${mode}/r/${o.r.id}">${esc(o.r.period)}</a></td><td class="muted">${esc(dRange(o.x.dateFrom, o.x.dateTo))}</td><td class="n">${o.x.n}</td>${pk.map(([k]) => `<td class="n">${fmtK(k, o.x[k])}${i ? `<div>${delta(k, o.x[k], periods[i - 1].x[k])}</div>` : ""}</td>`).join("")}</tr>`).join("")}
+      </tbody></table></div>${periods.length > 1 ? `<p class="muted" style="font-size:11.5px;margin:6px 0 0">Flechas: cambio respecto al periodo anterior (verde = mejora). «≈»: cambio pequeño, dentro de lo normal entre periodos.</p>` : ""}` : "";
+    /* posición en su grupo */
+    const others = players(mode).map(q => { const qr = reps(mode, q.id); if (!qr.length) return null; const rr = E.mergeRounds(qr).filter(r => r.complete && (basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type === "Práctica"))); return rr.length ? { q, m: E.compute(rr, "todas") } : null; }).filter(Boolean);
+    const rankKeys = ["tp", "birdiePct", "bogeys", "dbl", "gir", "fir", "scr", "putts", "threep", "par3", "par4", "par5"];
+    const rankRows = others.length >= 2 ? rankKeys.map(k => {
+      const arr = others.filter(o => o.m[k] != null).sort((a, b) => (E.METRICS[k].low ? a.m[k] - b.m[k] : b.m[k] - a.m[k]));
+      const me = arr.findIndex(o => o.q.id === p.id); if (me < 0) return "";
+      const avg = arr.reduce((s, o) => s + o.m[k], 0) / arr.length;
+      const pos = me + 1, tot = arr.length, cls = pos <= Math.ceil(tot / 3) ? "good" : pos > tot - Math.ceil(tot / 3) ? "bad" : "";
+      return `<tr><td>${esc(E.METRICS[k].l)}</td><td class="n"><b>${fmtK(k, arr[me].m[k])}</b></td><td class="n"><span class="chip ${cls}">${pos}.ª de ${tot}</span></td><td class="n">${fmtK(k, avg)}</td><td class="n">${fmtK(k, arr[0].m[k])} <span class="muted">${esc(first(arr[0].q.n))}</span></td><td class="n muted">${E.METRICS[k].lpga ? fmtK(k, E.LPGA[E.METRICS[k].lpga].avg) : "—"}</td></tr>`;
+    }).join("") : "";
+    const a = E.analysis(m, { first: first(p.n) });
+    const best5 = m.list.slice().sort((x, y) => x.tp - y.tp).slice(0, 5);
+    const totHoles = n * 18;
+    return `
+      <section class="card glass">${ctl}
+        <div class="kpis" style="margin-top:14px">
+          ${kpi("Vueltas", "n", `${n}`, `${m.events.length} torneo${m.events.length > 1 ? "s" : ""} · ${dRange(m.dateFrom, m.dateTo)}`)}
+          ${kpi("Media sobre el par", "tp", fs(m.tp, 2), `${f(m.score, 1)} golpes · últimas 5: ${fs(mR.tp, 1)}`, n >= 6 ? m.tp : null)}
+          ${kpi("Mejor vuelta", "", m.best.score, `${ftp(m.best.tp)} · ${esc(m.best.event)}`)}
+          ${kpi("Regularidad", "", m.sd == null ? "—" : "σ " + f(m.sd, 1), m.sd == null ? "" : m.sd >= 3.5 ? "irregular" : m.sd <= 2 ? "muy regular" : "normal")}
+          ${kpi("Greenes", "gir", f(m.gir, 1) + "%", `últimas 5: ${f(mR.gir, 1)}%`, n >= 6 ? m.gir : null)}
+          ${kpi("Calles", "fir", f(m.fir, 1) + "%", `últimas 5: ${f(mR.fir, 1)}%`, n >= 6 ? m.fir : null)}
+          ${kpi("Scrambling", "scr", f(m.scr, 1) + "%", `últimas 5: ${f(mR.scr, 1)}%`, n >= 6 ? m.scr : null)}
+          ${kpi("Putts / vuelta", "putts", f(m.putts, 1), `últimas 5: ${f(mR.putts, 1)}`, n >= 6 ? m.putts : null)}
+        </div>
+        <div class="grid2" style="margin-top:14px">
+          <div class="state ${formCls}"><div class="eyebrow">Estado de forma</div><p>${formTxt}</p><div class="row" style="gap:6px">${last5.map(r => `<span class="chip ${r.score - r.par <= 0 ? "good" : r.score - r.par >= 5 ? "bad" : ""}" title="${esc(`${dShort(r.date)} · ${r.event}`)}">${r.score} (${ftp(r.score - r.par)})</span>`).join("")}</div><div class="muted" style="font-size:11.5px;margin-top:6px">Últimas 5 vueltas, de la más antigua a la más reciente.</div></div>
+          <div class="state ${trCls}"><div class="eyebrow">Tendencia del periodo</div><p>${trTxt}</p>${m1 && m2 ? `<div class="muted" style="font-size:12.5px">Primera mitad: ${fs(m1.tp, 2)} · segunda mitad: ${fs(m2.tp, 2)} ${delta("tp", m2.tp, m1.tp)}</div>` : ""}</div>
+        </div>
+        ${n < 10 ? `<div class="infobox" style="margin-top:12px">Con ${n} vueltas las comparaciones son orientativas: una sola vuelta mala mueve mucho las medias.</div>` : ""}
+      </section>
+      <section class="card glass"><h3>Vuelta a vuelta <small>puntos: cada vuelta · línea: media de las últimas 5 · discontinua: su media</small></h3><div class="chart">${timeChart(m.list, m.tp)}</div>
+        <div class="legend"><span><i style="background:var(--good)"></i>Par o mejor</span><span><i style="background:var(--c2)"></i>Sobre el par</span>${basis !== "torneo" ? `<span><i style="background:var(--c3)"></i>Práctica</span>` : ""}<span><i style="background:var(--accent)"></i>Media móvil</span></div></section>
+      <section class="card glass"><h3>Cómo evoluciona cada estadística <small>flecha: segunda mitad del periodo frente a la primera · línea: media móvil</small></h3><div class="smgrid">${small}</div>
+        ${n < 6 ? `<p class="muted" style="font-size:12px;margin:8px 0 0">Con menos de 6 vueltas no se compara primera y segunda mitad.</p>` : ""}</section>
+      ${periods.length ? `<section class="card glass"><h3>Por periodo <small>un informe por fila, del más antiguo al más reciente</small></h3>${perTable}</section>` : ""}
+      <div class="grid2">
+        <section class="card glass"><h3>Fortalezas y prioridades <small>con todo el periodo</small></h3>
+          <div class="pd-box g"><h4>Fortalezas</h4>${a.strengths.length ? `<ul>${a.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="muted">Ninguna estadística por encima de la media LPGA todavía.</p>`}</div>
+          <div class="pd-box b"><h4>Áreas de mejora</h4>${a.weaknesses.length ? `<ul>${a.weaknesses.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="muted">Ninguna claramente por debajo de la media LPGA.</p>`}</div>
+          <div class="pd-box a"><h4>Prioridades de entrenamiento</h4>${a.priorities.length ? `<ol style="margin:4px 0;padding-left:20px">${a.priorities.map(x => `<li>${esc(x)}</li>`).join("")}</ol>` : `<p class="muted">Mantener el nivel actual.</p>`}</div>
+          ${a.drivers.length ? `<h4 class="h4">Qué mueve su score</h4><ul class="why">${a.drivers.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        </section>
+        <section class="card glass"><h3>Su posición en el grupo <small>${others.length >= 2 ? `${others.length} jugadoras ${MODES[mode].t} con datos · todos sus informes` : ""}</small></h3>
+          ${rankRows ? `<div class="tw"><table><thead><tr><th>Estadística</th><th class="n">Ella</th><th class="n">Puesto</th><th class="n">Media grupo</th><th class="n">Mejor</th><th class="n">LPGA</th></tr></thead><tbody>${rankRows}</tbody></table></div>` : `<p class="muted">Cuando haya informes de más jugadoras ${MODES[mode].t === "NCAA" ? "NCAA" : "nacionales"}, aquí verás en qué puesto está en cada estadística.</p>`}
+        </section>
+      </div>
+      <section class="card glass"><h3>Frente a la LPGA <small>todo el periodo</small></h3>${lpgaTable(m, ["birdiePct", "bogeys", "gir", "fir", "scr", "putts", "threep", "par3", "par4", "par5", "score"])}</section>
+      <div class="grid2">
+        <section class="card glass"><h3>Por torneo <small>${m.byEvent.length}</small></h3><div class="tw"><table><thead><tr><th>Torneo</th><th>Inicio</th><th class="n">V.</th><th class="n">+/−</th><th class="n">GIR</th><th class="n">Scr.</th><th class="n">Putts</th></tr></thead><tbody>
+          ${m.byEvent.slice().reverse().map(e => `<tr><td>${esc(e.event)}</td><td class="muted">${esc(dShort(e.date))}</td><td class="n">${e.n}</td><td class="n"><b style="color:${e.tp <= m.tp ? "var(--good)" : "var(--bad)"}">${fs(e.tp, 2)}</b></td><td class="n">${f(e.gir, 1)}%</td><td class="n">${f(e.scr, 1)}%</td><td class="n">${f(e.putts, 1)}</td></tr>`).join("")}
+        </tbody></table></div><p class="muted" style="font-size:11.5px;margin:6px 0 0">Verde: torneo por debajo de su media; rojo: por encima.</p></section>
+        <section class="card glass"><h3>Datos globales <small>${esc(basis === "torneo" ? "vueltas de torneo" : basis === "practica" ? "vueltas de práctica" : "todas las vueltas")}</small></h3>
+          <div class="kpis">${KPI("Hoyos jugados", totHoles.toLocaleString("es-ES"), `${allM.n} vueltas en total (todas)`)}${KPI("Eagles", m.eagles, "")}${KPI("Birdies", m.birdiesT, `${f(m.birdiePct, 1)}% de los hoyos`)}${KPI("Bogeys", m.bogeysT, `${m.dblT} dobles o peor`)}${KPI("Bounce back", f(m.bounce, 0) + "%", "birdie tras bogey")}${KPI("Racha sin bogey", m.bestRun, "hoyos seguidos")}</div>
+          <h4 class="h4">Sus 5 mejores vueltas</h4><div class="tw"><table><tbody>${best5.map(r => `<tr><td>${esc(dShort(r.date))}</td><td>${esc(r.event)}${r.rnd ? " · V" + r.rnd : ""}</td><td class="n"><b>${r.score}</b></td><td class="n">${ftp(r.tp)}</td></tr>`).join("")}</tbody></table></div>
+          ${m.sg ? `<h4 class="h4">Strokes gained (media)</h4>${hbars([{ l: "Salida", v: m.sg.ott }, { l: "Aproximaciones", v: m.sg.app }, { l: "Juego corto", v: m.sg.arg }, { l: "Putt", v: m.sg.putt }, { l: "Total", v: m.sg.tot }])}` : ""}
+        </section>
+      </div>`;
+  }
+
   /* ---------- ficha de jugadora: subida e historial ---------- */
-  function renderPlayer(pid) {
+  function renderPlayer(pid, tab) {
     const m = st.mode, p = pById(m, pid);
     if (!p) { location.hash = `#/${m}`; return; }
     const rs = reps(m, pid);
     const evo = rs.length >= 2 ? rs.map(r => { const b = E.basisFor(r.data.rounds); const x = E.compute(r.data.rounds, b); return { l: r.period, v: x.tp, n: x.n, b }; }) : null;
-    const inner = `
+    const t = tab === "informes" || !rs.length ? "informes" : "dash";
+    const head = `
       <section class="card glass">
-        <div class="row"><a class="btn sm" href="#/${m}">${ICON.back} Jugadoras</a></div>
+        <div class="row" style="justify-content:space-between"><a class="btn sm noprint" href="#/${m}">${ICON.back} Jugadoras</a>
+          ${rs.length ? `<nav class="subnav noprint"><a href="#/${m}/p/${pid}" aria-current="${t === "dash" ? "page" : "false"}">Dashboard personal</a><a href="#/${m}/p/${pid}/informes" aria-current="${t === "informes" ? "page" : "false"}">Informes y subir Excel</a></nav>` : ""}</div>
         <div class="row" style="margin-top:14px">${avatar(p, m, "lg")}<div><h2 style="font-size:22px">${esc(p.n)}</h2>
-          <div class="muted">${esc(m === "ncaa" ? `${p.uni}${p.cls ? " · " + p.cls : ""}${p.home ? " · " + p.home : ""}` : `${p.cat}${p.by ? " · nacida en " + p.by : ""}${p.fed ? " · " + p.fed : ""}`)}</div></div></div>
-      </section>
+          <div class="muted">${esc(m === "ncaa" ? `${p.uni}${p.cls ? " · " + p.cls : ""}${p.home ? " · " + p.home : ""}` : `${p.cat}${p.by ? " · nacida en " + p.by : ""}${p.fed ? " · " + p.fed : ""}`)}</div>
+          ${rs.length ? `<div class="muted" style="font-size:12.5px">${rs.length} informe${rs.length > 1 ? "s" : ""} · ${t === "dash" ? "el dashboard une todos sus informes sin repetir vueltas" : ""}</div>` : ""}</div></div>
+      </section>`;
+    if (t === "dash") {
+      $app.innerHTML = shell("list", head + playerDash(m, p, rs));
+      bindShell();
+      document.querySelectorAll("[data-pdb]").forEach(b => b.addEventListener("click", () => { st.pd.basis = b.dataset.pdb; const y = scrollY; renderPlayer(pid, tab); scrollTo(0, y); }));
+      document.querySelectorAll("[data-pdr]").forEach(b => b.addEventListener("click", () => { st.pd.range = b.dataset.pdr; const y = scrollY; renderPlayer(pid, tab); scrollTo(0, y); }));
+      const pp = document.getElementById("pdprint"); if (pp) pp.addEventListener("click", () => window.print());
+      return;
+    }
+    const inner = head + `
       <section class="card glass">
         <h3>Subir estadísticas <small>Excel (.xlsx) con el detalle hoyo a hoyo · se analiza en tu navegador y se guarda en el área privada</small></h3>
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="Elegir archivo Excel">
@@ -199,13 +380,13 @@
     document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
       const r = rs.find(x => x.id === b.dataset.del);
       if (!confirm(`¿Eliminar el informe «${r.period}» de ${p.n}? Se borra también del dashboard. No se puede deshacer.`)) return;
-      try { await api(`/api/reports/${r.id}`, { method: "DELETE" }); await loadReports(m, true); toast("Informe eliminado"); renderPlayer(pid); } catch (e) { if (e.message !== "401") alert(e.message); }
+      try { await api(`/api/reports/${r.id}`, { method: "DELETE" }); await loadReports(m, true); toast("Informe eliminado"); renderPlayer(pid, "informes"); } catch (e) { if (e.message !== "401") alert(e.message); }
     }));
     document.querySelectorAll("[data-ren]").forEach(b => b.addEventListener("click", async () => {
       const r = rs.find(x => x.id === b.dataset.ren);
       const n = prompt("Nuevo nombre del periodo:", r.period);
       if (!n || !n.trim() || n.trim() === r.period) return;
-      try { await api(`/api/reports/${r.id}`, { method: "PATCH", body: JSON.stringify({ period: n.trim() }) }); await loadReports(m, true); renderPlayer(pid); } catch (e) { if (e.message !== "401") alert(e.message); }
+      try { await api(`/api/reports/${r.id}`, { method: "PATCH", body: JSON.stringify({ period: n.trim() }) }); await loadReports(m, true); renderPlayer(pid, "informes"); } catch (e) { if (e.message !== "401") alert(e.message); }
     }));
   }
 
@@ -699,7 +880,7 @@
     window.scrollTo(0, 0);
     try { if (selPage && st.selPool === "all") await Promise.all([loadReports("ncaa"), loadReports("nac")]); else await loadReports(st.mode); } catch (e) { if (e.message !== "401") { $app.innerHTML = shell("list", `<section class="card glass"><div class="badbox">No se han podido cargar los informes: ${esc(e.message)}</div></section>`); bindShell(); } return; }
     document.title = `Área privada · ${MODES[st.mode].t}`;
-    if (sub === "p" && id) return renderPlayer(id);
+    if (sub === "p" && id) { if (!st.pd || st.pd.pid !== id) st.pd = { pid: id, basis: null, range: "all" }; return renderPlayer(id, h.split("/")[4]); }
     if (sub === "r" && id) return renderReport(id);
     if (sub === "dash") return renderDash();
     if (selPage && SEL) { document.title = `Área privada · Selección`; return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
