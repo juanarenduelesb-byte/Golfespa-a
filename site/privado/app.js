@@ -87,17 +87,21 @@
 
   /* ---------- marco ---------- */
   function shell(active, inner) {
-    const m = st.mode;
+    const sel = active === "sel" || active === "comb";
+    const m = sel ? st.selPool || st.mode : st.mode;
+    const sub = active === "dash" ? "/dash" : sel ? "/" + active : "";
     return `
       <header class="top glass noprint">
         <div class="brand"><b>Área privada</b><span>Españolas · Golf femenino</span></div>
         <div class="seg" role="group" aria-label="Circuito">
-          <button data-go="#/ncaa${active === "dash" ? "/dash" : ""}" aria-pressed="${m === "ncaa"}">NCAA</button>
-          <button data-go="#/nac${active === "dash" ? "/dash" : ""}" aria-pressed="${m === "nac"}">Nacional</button>
+          <button data-go="#/ncaa${sub}" aria-pressed="${m === "ncaa"}">NCAA</button>
+          <button data-go="#/nac${sub}" aria-pressed="${m === "nac"}">Nacional</button>
+          ${sel ? `<button data-go="#/all${sub}" aria-pressed="${m === "all"}" title="Solo para elegir equipos nacionales">Ambas</button>` : ""}
         </div>
         <div class="seg" role="group" aria-label="Sección">
-          <button data-go="#/${m}" aria-pressed="${active === "list"}">Jugadoras</button>
-          <button data-go="#/${m}/dash" aria-pressed="${active === "dash"}">Dashboard</button>
+          <button data-go="#/${m === "all" ? "ncaa" : m}" aria-pressed="${active === "list"}">Jugadoras</button>
+          <button data-go="#/${m === "all" ? "ncaa" : m}/dash" aria-pressed="${active === "dash"}">Dashboard</button>
+          <button data-go="#/${m}/sel" aria-pressed="${sel}">Selección</button>
         </div>
         <div class="right">
           <a class="btn sm" href="/">Web pública</a>
@@ -677,6 +681,9 @@
       <div class="legend"><span><i style="background:var(--good)"></i>Mejor vuelta</span><span><i style="background:var(--fg3)"></i>Media</span><span><i style="background:var(--bad)"></i>Peor vuelta</span><span>σ = dispersión entre vueltas</span></div>`;
   }
 
+  /* ---------- selección de equipos (team.js) ---------- */
+  const SEL = window.SelPages ? window.SelPages({ E, J, esc, f, fs, dShort, KPI, st, avatar, toast, first, groupOf }) : null;
+
   /* ---------- rutas ---------- */
   async function route(force) {
     const h = location.hash || "#/ncaa";
@@ -686,13 +693,16 @@
       try { await api("/api/me"); st.authed = true; } catch (e) { if (e.message !== "401") renderLogin(e.message === "Failed to fetch" ? "No hay conexión con el servidor." : ""); return; }
     }
     const [, mode, sub, id] = h.split("/");
+    const selPage = sub === "sel" || sub === "comb";
     st.mode = mode === "nac" ? "nac" : "ncaa";
+    if (selPage) st.selPool = mode === "all" ? "all" : st.mode;
     window.scrollTo(0, 0);
-    try { await loadReports(st.mode); } catch (e) { if (e.message !== "401") { $app.innerHTML = shell("list", `<section class="card glass"><div class="badbox">No se han podido cargar los informes: ${esc(e.message)}</div></section>`); bindShell(); } return; }
+    try { if (selPage && st.selPool === "all") await Promise.all([loadReports("ncaa"), loadReports("nac")]); else await loadReports(st.mode); } catch (e) { if (e.message !== "401") { $app.innerHTML = shell("list", `<section class="card glass"><div class="badbox">No se han podido cargar los informes: ${esc(e.message)}</div></section>`); bindShell(); } return; }
     document.title = `Área privada · ${MODES[st.mode].t}`;
     if (sub === "p" && id) return renderPlayer(id);
     if (sub === "r" && id) return renderReport(id);
     if (sub === "dash") return renderDash();
+    if (selPage && SEL) { document.title = `Área privada · Selección`; return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
     return renderList();
   }
   window.addEventListener("hashchange", () => route());
