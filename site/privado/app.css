@@ -202,6 +202,13 @@ th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--fg)}
 .holes .h i{font-style:normal;font-size:9.5px;font-weight:600;color:var(--fg3)}
 .holes .h.p3{background:var(--accent-soft)}.holes .h.p5{background:var(--warn-soft)}
 @media (max-width:640px){.holes{grid-template-columns:repeat(9,minmax(0,1fr))}}
+/* parejas */
+.compat{display:flex;gap:12px;align-items:center;padding:10px 16px;border-radius:var(--r-md);background:var(--line)}
+.compat .cv{font-size:34px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.compat.good{background:var(--good-soft);color:var(--good)}.compat.bad{background:var(--bad-soft);color:var(--bad)}.compat.warn{background:var(--warn-soft);color:var(--warn)}
+.compat b{color:var(--fg)}
+.holes.tee .h em{font-style:normal;font-size:9.5px;font-weight:700;margin-top:2px;padding:0 4px;border-radius:5px}
+.holes.tee .h.ta em{background:var(--c1);color:#fff}.holes.tee .h.tb em{background:var(--c2);color:#fff}
 details.adv{margin-top:12px;border-top:1px solid var(--line2);padding-top:10px}
 details.adv summary{cursor:pointer;font-weight:650;font-size:13px;color:var(--fg2)}
 

@@ -233,5 +233,81 @@
     return best ? best.chosen : [];
   }
 
+  /* ---------- parejas: modelo por golpes a partir de los hoyos ----------
+     Para cada jugadora: % de calles, % de greenes en regulación según el tipo de hoyo y si cogió calle,
+     y qué score hace con y sin green en regulación. Con pocos datos, cada tasa se acerca a la media del grupo. */
+  const PT = [3, 4, 5];
+  function holeCounts(rounds, o = {}) {
+    const use = (rounds || []).filter(r => r.complete && r.holes && (r.type === "Torneo" || o.practice > 0) && inRange(r.date, o));
+    const c = { n: use.length, fw: [0, 0], g: { "3": [0, 0], "4f": [0, 0], "4m": [0, 0], "5f": [0, 0], "5m": [0, 0] }, eG: {}, eM: {}, d: {} };
+    PT.forEach(t => { c.eG[t] = [0, 0]; c.eM[t] = [0, 0]; c.d[t] = [0, 0, 0, 0, 0, 0]; });
+    use.forEach(r => r.holes.forEach(h => {
+      const t = h.par, d = h.sc - h.par; if (!PT.includes(t)) return;
+      c.d[t][Math.max(-2, Math.min(3, d)) + 2]++;
+      if (t > 3 && h.fw != null) { c.fw[1]++; if (h.fw) c.fw[0]++; }
+      if (h.gir != null) {
+        const k = t === 3 ? "3" : h.fw === true ? t + "f" : h.fw === false ? t + "m" : null;
+        if (k) { c.g[k][1]++; if (h.gir) c.g[k][0]++; }
+        const e = h.gir ? c.eG[t] : c.eM[t]; e[0] += d; e[1]++;
+      }
+    }));
+    return c;
+  }
+  function pooled(list) {
+    const P = { fw: [0, 0], g: {}, eG: {}, eM: {}, d: {} };
+    ["3", "4f", "4m", "5f", "5m"].forEach(k => (P.g[k] = [0, 0]));
+    PT.forEach(t => { P.eG[t] = [0, 0]; P.eM[t] = [0, 0]; P.d[t] = [0, 0, 0, 0, 0, 0]; });
+    list.forEach(c => {
+      P.fw[0] += c.fw[0]; P.fw[1] += c.fw[1];
+      Object.keys(P.g).forEach(k => { P.g[k][0] += c.g[k][0]; P.g[k][1] += c.g[k][1]; });
+      PT.forEach(t => { P.eG[t][0] += c.eG[t][0]; P.eG[t][1] += c.eG[t][1]; P.eM[t][0] += c.eM[t][0]; P.eM[t][1] += c.eM[t][1]; c.d[t].forEach((v, i) => (P.d[t][i] += v)); });
+    });
+    /* valores por defecto razonables si nadie tiene un dato */
+    const rate = (a, def) => (a[1] ? a[0] / a[1] : def);
+    return {
+      fw: rate(P.fw, 0.7), g: Object.fromEntries(Object.entries(P.g).map(([k, a]) => [k, rate(a, { "3": 0.6, "4f": 0.72, "4m": 0.45, "5f": 0.75, "5m": 0.55 }[k])])),
+      eG: Object.fromEntries(PT.map(t => [t, rate(P.eG[t], -0.1)])), eM: Object.fromEntries(PT.map(t => [t, rate(P.eM[t], 0.6)])),
+      d: Object.fromEntries(PT.map(t => { const s = P.d[t].reduce((a, b) => a + b, 0); return [t, s ? P.d[t].map(v => v / s) : [0, 0.15, 0.5, 0.28, 0.05, 0.02]]; })),
+    };
+  }
+  /* tasas suavizadas: k observaciones «prestadas» de la media del grupo */
+  function rates(c, prior, k = 10) {
+    const sm = (a, p) => (a[0] + k * p) / (a[1] + k);
+    const smM = (a, p) => (a[0] + k * p) / (a[1] + k);
+    const d = {}; PT.forEach(t => { const s = c.d[t].reduce((a, b) => a + b, 0); d[t] = c.d[t].map((v, i) => (v + k * prior.d[t][i]) / (s + k)); });
+    return {
+      n: c.n, fw: sm(c.fw, prior.fw), fwN: c.fw[1],
+      g: Object.fromEntries(Object.keys(c.g).map(kk => [kk, sm(c.g[kk], prior.g[kk])])), gN: Object.fromEntries(Object.keys(c.g).map(kk => [kk, c.g[kk][1]])),
+      eG: Object.fromEntries(PT.map(t => [t, smM(c.eG[t], prior.eG[t])])), eM: Object.fromEntries(PT.map(t => [t, smM(c.eM[t], prior.eM[t])])), d,
+    };
+  }
+  /* valor esperado de un hoyo en golpe alterno: T sale, P es la compañera.
+     Par 3: T pega al green. Par 4: T pega la salida y P el golpe al green. Par 5: T sale, P el segundo y T el tercero al green.
+     Alrededor del green y en el green tiran las dos: se usa la media de ambas. */
+  function fsHole(T, P, t) {
+    let g;
+    if (t === 3) g = T.g["3"];
+    else if (t === 4) g = T.fw * P.g["4f"] + (1 - T.fw) * P.g["4m"];
+    else g = T.fw * T.g["5f"] + (1 - T.fw) * T.g["5m"];
+    const eG = (T.eG[t] + P.eG[t]) / 2, eM = (T.eM[t] + P.eM[t]) / 2;
+    return { g, e: g * eG + (1 - g) * eM };
+  }
+  function foursomes(A, B, pars, aOdd) {
+    let tot = 0; const holes = pars.map((t, i) => { const odd = i % 2 === 0; const T = (odd === aOdd) ? A : B, P = T === A ? B : A; const r = fsHole(T, P, t); tot += r.e; return { hole: i + 1, par: t, tee: T === A ? "A" : "B", g: r.g, e: r.e }; });
+    return { tot, holes };
+  }
+  const solo = (A, pars) => pars.reduce((s, t) => s + fsHole(A, A, t).e, 0);
+  /* mejor bola: mínimo de los dos en cada hoyo (independientes) */
+  function fourball(A, B, pars) {
+    let tot = 0;
+    pars.forEach(t => { const a = A.d[t], b = B.d[t]; let ca = 0, cb = 0; const sa = [], sb = []; for (let i = 0; i < 6; i++) { ca += a[i]; cb += b[i]; sa.push(ca); sb.push(cb); }
+      /* P(min <= v) = 1 - (1-Fa)(1-Fb) */
+      let prev = 0; for (let i = 0; i < 6; i++) { const F = 1 - (1 - sa[i]) * (1 - sb[i]); tot += (i - 2) * (F - prev); prev = F; } });
+    return tot;
+  }
+  const soloD = (A, pars) => pars.reduce((s, t) => s + A.d[t].reduce((x, p, i) => x + p * (i - 2), 0), 0);
+
+  G.GolfPair = { holeCounts, pooled, rates, foursomes, solo, fourball, soloD, fsHole };
+
   G.GolfSim = { model, strokePlay, matchPlay, bestPairs, coursePars, coursePar, nCk, rng };
 })(typeof window !== "undefined" ? window : globalThis);

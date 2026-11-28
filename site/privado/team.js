@@ -477,7 +477,7 @@ window.SelPages = function (C) {
   }
 
   function subnav(active, pool) {
-    return `<nav class="subnav noprint"><a href="#/${pool}/sel" aria-current="${active === "sel" ? "page" : "false"}">Explorador</a><a href="#/${pool}/comb" aria-current="${active === "comb" ? "page" : "false"}">Combinaciones de equipo</a></nav>`;
+    return `<nav class="subnav noprint"><a href="#/${pool}/sel" aria-current="${active === "sel" ? "page" : "false"}">Explorador</a><a href="#/${pool}/comb" aria-current="${active === "comb" ? "page" : "false"}">Combinaciones de equipo</a><a href="#/${pool}/pair" aria-current="${active === "pair" ? "page" : "false"}">Parejas</a></nav>`;
   }
 
   /* ========================================================================
@@ -751,7 +751,7 @@ window.SelPages = function (C) {
       if (sa[0] && sa[0] === sb[0]) return `Las dos destacan en lo mismo (${sa[0]}).`;
       return "";
     };
-    const rows = (list, kind) => list.map(p => `<tr><td><b>${esc(nm(p.keys[0]))} + ${esc(nm(p.keys[1]))}</b><div class="muted" style="font-size:11.5px">${pairNote(p, kind)}</div></td><td class="n">${fs(p[kind].exp, 1)}</td><td class="n"><b>${pct(p[kind].win)}</b></td><td class="n">${pct(p[kind].half)}</td><td class="n">${f(p[kind].pts, 2)}</td></tr>`).join("");
+    const rows = (list, kind) => list.map(p => `<tr><td><b>${esc(nm(p.keys[0]))} + ${esc(nm(p.keys[1]))}</b> <a class="btn sm noprint" href="#/${pool}/pair" data-setpair="${p.keys.join("|")}" style="padding:2px 8px;font-size:11px">Analizar pareja</a><div class="muted" style="font-size:11.5px">${pairNote(p, kind)}</div></td><td class="n">${fs(p[kind].exp, 1)}</td><td class="n"><b>${pct(p[kind].win)}</b></td><td class="n">${pct(p[kind].half)}</td><td class="n">${f(p[kind].pts, 2)}</td></tr>`).join("");
     const head = `<thead><tr><th>Pareja</th><th class="n">Score esperado</th><th class="n">Gana</th><th class="n">Empata</th><th class="n">Puntos esp.</th></tr></thead>`;
     const allSorted = kind => mp.pairs.slice().sort((a, b) => b[kind].pts - a[kind].pts);
     const parts = [];
@@ -796,6 +796,7 @@ window.SelPages = function (C) {
     </ul></section>`;
   }
   function bindResults(el, pool, d, uBy, F) {
+    el.querySelectorAll("[data-setpair]").forEach(a => a.addEventListener("click", () => { Cc.pairBy = Cc.pairBy || {}; Cc.pairBy[pool] = a.dataset.setpair.split("|"); saveC(); }));
     el.querySelectorAll("[data-try]").forEach(b => b.addEventListener("click", () => {
       const k = b.dataset.try, cur = (Cc.tryBy[pool] || []).filter(x => d.eligible.includes(x));
       Cc.tryBy[pool] = cur.includes(k) ? cur.filter(x => x !== k) : cur.length >= F.N ? cur : cur.concat(k);
@@ -818,5 +819,172 @@ window.SelPages = function (C) {
     getWorker().postMessage({ cmd: "eval", id, keys: cur });
   }
 
-  return { renderExplore, renderCombos };
+  /* ========================================================================
+     PAREJAS: dos jugadoras, cómo se complementan y quién sale en cada hoyo
+     ======================================================================== */
+  const PAIR = window.GolfPair;
+  function parseEventRound(t, par, pars) {
+    const nums = String(t || "").match(/\d+/g);
+    if (!nums) return null;
+    if (nums.length === 1) { const v = +nums[0]; return v >= 50 && v <= 130 ? { tp: v - par, total: v } : null; }
+    if (nums.length === 18) { const h = nums.map(Number); if (h.some(x => x < 1 || x > 15)) return null; const total = h.reduce((a, b) => a + b, 0); return { tp: total - par, total, holes: h.map((x, i) => x - pars[i]) }; }
+    return { error: true };
+  }
+  function renderPair(pool, $app, shell, bindShell) {
+    st.selPool = pool;
+    const U = universe(pool);
+    const ev = EVENTS.find(e => e.id === Cc.event) || EVENTS[0];
+    const co = courseOf();
+    const course = co.pars ? { pars: co.pars, 3: co[3], 4: co[4], 5: co[5] } : { 3: co[3], 4: co[4], 5: co[5] };
+    const pars = SIM.coursePars(course), par = SIM.coursePar(course);
+    const opt = { practice: +Cc.practice, from: Cc.from };
+    const cand = U.filter(u => u.rs.length).map(u => {
+      const rounds = E.mergeRounds(u.rs);
+      const m = SIM.model(rounds, { ...opt, halfLife: +Cc.halfLife });
+      return m ? { u, key: u.key, rounds, m, c: PAIR.holeCounts(rounds, opt) } : null;
+    }).filter(Boolean);
+    Cc.pairBy = Cc.pairBy || {}; Cc.evR = Cc.evR || {};
+    let sel = (Cc.pairBy[pool] || []).filter(k => cand.some(x => x.key === k));
+    if (sel.length < 2) sel = cand.slice().sort((a, b) => a.m.exp(course) - b.m.exp(course)).slice(0, 2).map(x => x.key);
+    const nR = Math.max(1, +Cc.R || 2);
+    const evR = (Cc.evR[ev.id] = Cc.evR[ev.id] || {});
+    const head = `
+      <section class="card glass noprint">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div><h2>Parejas</h2><div class="muted">Elige dos jugadoras: cómo rinden juntas en foursomes (golpe alterno) y fourball (mejor bola), quién debe salir en los hoyos impares y si se complementan. Si ya se ha jugado el stroke play del torneo, apunta sus vueltas y se tienen en cuenta.</div></div>
+          <button class="btn sm" id="pprint">Imprimir / PDF</button>
+        </div>
+        <div class="evsum" style="margin-top:12px">
+          <div><span class="muted">Torneo</span><b>${esc(ev.l)}${ev.date ? " · " + esc(ev.date) : ""}</b></div>
+          <div><span class="muted">Campo</span><b>${esc(co.l)} · par ${par}</b></div>
+          <div><span class="muted">Cambiar</span><a href="#/${pool}/comb">Elegir otro torneo o campo en «Combinaciones»</a></div>
+        </div>
+        ${cand.length < 2 ? `<div class="warnbox" style="margin-top:12px">Hacen falta al menos dos jugadoras con vueltas${pool !== "all" ? `; prueba con «Ambas»` : ""}.</div>` : `
+        <div class="row" style="margin-top:14px;align-items:flex-end">
+          ${[0, 1].map(i => `<div class="fld" style="margin:0;flex:1;min-width:220px"><label for="pp${i}">Jugadora ${i ? "B" : "A"}</label><select class="inp" id="pp${i}">${cand.map(x => `<option value="${x.key}" ${sel[i] === x.key ? "selected" : ""} ${sel[1 - i] === x.key ? "disabled" : ""}>${esc(x.u.p.n)}${pool === "all" ? ` · ${x.u.mode === "ncaa" ? "NCAA" : "Nac."}` : ""} (${x.m.n} v.)</option>`).join("")}</select></div>`).join("")}
+          <button class="btn sm" id="pswap" title="Intercambiar">⇄</button>
+        </div>
+        <details class="adv" ${Object.values(evR).some(v => (v || []).some(Boolean)) ? "open" : ""}><summary>Vueltas del stroke play de este torneo (si ya se han jugado)</summary>
+          <p class="muted" style="font-size:12.5px;margin:8px 0">Escribe el total de cada vuelta (por ejemplo 74) o los 18 golpes hoyo a hoyo separados por espacios. Se guardan en este navegador para este torneo.</p>
+          ${sel.map((k, i) => { const x = cand.find(y => y.key === k); return `<div class="row" style="align-items:flex-end;margin-bottom:8px"><b style="min-width:180px">${esc(x.u.p.n)}</b>${Array.from({ length: nR }, (_, r) => `<div class="fld" style="margin:0;flex:1;min-width:140px"><label for="er${i}${r}">Vuelta ${r + 1}</label><input class="inp sm" id="er${i}${r}" data-er="${k}|${r}" value="${esc(((evR[k] || [])[r]) || "")}" placeholder="74 o 18 golpes" style="width:100%"></div>`).join("")}</div>`; }).join("")}
+        </details>`}
+      </section>`;
+    let body = "";
+    if (cand.length >= 2) {
+      const prior = PAIR.pooled(cand.map(x => x.c));
+      const R = Object.fromEntries(cand.map(x => [x.key, PAIR.rates(x.c, prior)]));
+      /* forma en el torneo: se combina con su nivel (más peso cuantas menos vueltas tenga de antes) */
+      const form = {};
+      cand.forEach(x => {
+        const ent = (evR[x.key] || []).map(t => parseEventRound(t, par, pars)).filter(v => v && !v.error);
+        if (!ent.length) return;
+        const exp = x.m.exp(course), evMean = mean(ent.map(e => e.tp));
+        const L2 = x.m.levelSd ** 2, s2 = x.m.sdUse ** 2 / ent.length, w = L2 / (L2 + s2);
+        form[x.key] = { ent, exp, evMean, w, shift: (evMean - exp) * w };
+      });
+      const sh = k => (form[k] ? form[k].shift : 0);
+      const [kA, kB] = sel, A = R[kA], B = R[kB];
+      const nm = k => cand.find(x => x.key === k).u.p.n, fn = k => first(nm(k));
+      const fsAo = PAIR.foursomes(A, B, pars, true), fsBo = PAIR.foursomes(A, B, pars, false);
+      const aOdd = fsAo.tot <= fsBo.tot, fsBest = aOdd ? fsAo : fsBo, fsOther = aOdd ? fsBo : fsAo;
+      const adj = (sh(kA) + sh(kB)) / 2;
+      const soloA = PAIR.solo(A, pars) + sh(kA), soloB = PAIR.solo(B, pars) + sh(kB);
+      const fsTot = fsBest.tot + adj, fb = PAIR.fourball(A, B, pars) + adj;
+      const sdA = PAIR.soloD(A, pars) + sh(kA), sdB = PAIR.soloD(B, pars) + sh(kB);
+      /* todas las parejas posibles, para dar un puesto y una nota */
+      const all = [];
+      for (let i = 0; i < cand.length; i++) for (let j = i + 1; j < cand.length; j++) {
+        const x = cand[i].key, y = cand[j].key, X = R[x], Y = R[y], ad = (sh(x) + sh(y)) / 2;
+        const f1 = PAIR.foursomes(X, Y, pars, true).tot, f2 = PAIR.foursomes(X, Y, pars, false).tot, fsb = Math.min(f1, f2) + ad;
+        const sx = PAIR.solo(X, pars) + sh(x), sy = PAIR.solo(Y, pars) + sh(y);
+        const fbb = PAIR.fourball(X, Y, pars) + ad, dx = PAIR.soloD(X, pars) + sh(x), dy = PAIR.soloD(Y, pars) + sh(y);
+        all.push({ x, y, fs: fsb, fsSyn: (sx + sy) / 2 - fsb, fb: fbb, fbSyn: Math.min(dx, dy) - fbb });
+      }
+      const me = all.find(p => (p.x === kA && p.y === kB) || (p.x === kB && p.y === kA));
+      const pctRank = (k, low) => { const v = all.map(p => p[k]); const better = v.filter(z => (low ? z < me[k] - 1e-9 : z > me[k] + 1e-9)).length; return { pos: better + 1, tot: v.length, score: v.length > 1 ? Math.round(100 * (1 - better / (v.length - 1))) : 100 }; };
+      const rFs = pctRank("fs", true), rFb = pctRank("fb", true), rSynFs = pctRank("fsSyn", false), rSynFb = pctRank("fbSyn", false);
+      const compat = Math.round((rSynFs.score + rSynFb.score) / 2);
+      const med = k => { const v = all.map(p => p[k]).sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
+      const edge = (me.fsSyn - med("fsSyn")) + 0.5 * (me.fbSyn - med("fbSyn"));
+      const verdict = edge >= 0.3 && compat >= 60 ? { t: "Se complementan bien", c: "good" } : edge <= -0.3 && compat <= 40 ? { t: "No se complementan", c: "bad" } : { t: "Compatibilidad normal", c: "warn" };
+      const edgeTxt = `Frente a una pareja típica del grupo: ${Math.abs(edge) < 0.05 ? "prácticamente igual" : `${f(Math.abs(edge), 2)} golpes por vuelta ${edge > 0 ? "mejor" : "peor"}`} por cómo encajan.`;
+      const partners = k => all.filter(p => p.x === k || p.y === k).map(p => ({ o: p.x === k ? p.y : p.x, fs: p.fs, fb: p.fb })).sort((a, b) => a.fs - b.fs);
+      const bestA = partners(kA), bestB = partners(kB);
+      const better2 = (list, other, fld) => list.filter(p => p.o !== other && p[fld] < me[fld] - 0.5).slice(0, 2);
+      const altA = better2(bestA, kB, "fs"), altB = better2(bestB, kA, "fs");
+      const tOdd = aOdd ? kA : kB, tEven = aOdd ? kB : kA;
+      const oddH = fsBest.holes.filter(h => h.hole % 2 === 1), evenH = fsBest.holes.filter(h => h.hole % 2 === 0);
+      const cnt = (hs, t) => hs.filter(h => h.par === t).map(h => h.hole);
+      const P = k => R[k];
+      const pc = v => f(100 * v, 0) + "%";
+      const why = [];
+      const p3o = cnt(oddH, 3), p3e = cnt(evenH, 3), p5o = cnt(oddH, 5), p5e = cnt(evenH, 5);
+      why.push(`En los impares hay ${p3o.length} par${p3o.length === 1 ? "" : "es"} 3 (${p3o.join(", ") || "—"}) y ${p5o.length} par${p5o.length === 1 ? "" : "es"} 5 (${p5o.join(", ") || "—"}); en los pares, ${p3e.length} par${p3e.length === 1 ? "" : "es"} 3 (${p3e.join(", ") || "—"}) y ${p5e.length} par${p5e.length === 1 ? "" : "es"} 5 (${p5e.join(", ") || "—"}).`);
+      why.push(`Salidas: ${fn(kA)} coge calle el ${pc(A.fw)} de las veces y ${fn(kB)} el ${pc(B.fw)}.`);
+      why.push(`Greenes desde el tee en pares 3: ${fn(kA)} ${pc(A.g["3"])}, ${fn(kB)} ${pc(B.g["3"])}.`);
+      why.push(`Golpe al green en pares 4 desde calle: ${fn(kA)} ${pc(A.g["4f"])}, ${fn(kB)} ${pc(B.g["4f"])}; desde fuera de calle: ${pc(A.g["4m"])} y ${pc(B.g["4m"])}. En foursomes ese golpe lo da la que no ha salido.`);
+      const diffOrder = fsOther.tot - fsBest.tot;
+      const formTxt = Object.keys(form).filter(k => k === kA || k === kB).map(k => { const F = form[k]; return `${fn(k)} lleva ${fs(F.evMean, 1)} por vuelta en este torneo (${F.ent.length} vuelta${F.ent.length > 1 ? "s" : ""}); se esperaba ${fs(F.exp, 1)}. Se ajusta su nivel ${fs(F.shift, 1)} golpes (peso ${pc(F.w)}: cuantas más vueltas previas tiene, menos cambia por dos vueltas).`; });
+      /* hoyo a hoyo del torneo si se han apuntado los golpes */
+      const holesEv = k => { const F = form[k]; if (!F) return null; const hs = F.ent.filter(e => e.holes); if (!hs.length) return null; const odd = mean(hs.flatMap(e => e.holes.filter((_, i) => i % 2 === 0))), even = mean(hs.flatMap(e => e.holes.filter((_, i) => i % 2 === 1))); return { odd: odd * 9, even: even * 9 }; };
+      const hA = holesEv(kA), hB = holesEv(kB);
+      const rows = [["Calles (salidas en pares 4 y 5)", "fw", null], ["Green desde el tee en pares 3", "g", "3"], ["Green en pares 4 tras coger calle", "g", "4f"], ["Green en pares 4 sin coger calle", "g", "4m"], ["Green en pares 5 tras coger calle", "g", "5f"], ["Green en pares 5 sin coger calle", "g", "5m"]];
+      const rateRow = ([l, k, s]) => { const va = s ? A[k][s] : A[k], vb = s ? B[k][s] : B[k], na = s ? A.gN[s] : A.fwN, nb = s ? B.gN[s] : B.fwN; const best = Math.abs(va - vb) < 0.03 ? "" : va > vb ? fn(kA) : fn(kB); return `<tr><td>${l}</td><td class="n"><b>${pc(va)}</b> <span class="muted">(${na})</span></td><td class="n"><b>${pc(vb)}</b> <span class="muted">(${nb})</span></td><td>${best ? `<span class="chip good">${esc(best)}</span>` : `<span class="muted">parecidas</span>`}</td></tr>`; };
+      const gRow = t => `<tr><td>Par ${t}: score con green / sin green</td><td class="n">${fs(A.eG[t], 2)} / ${fs(A.eM[t], 2)}</td><td class="n">${fs(B.eG[t], 2)} / ${fs(B.eM[t], 2)}</td><td class="muted">${A.eG[t] + A.eM[t] < B.eG[t] + B.eM[t] - 0.1 ? esc(fn(kA)) : B.eG[t] + B.eM[t] < A.eG[t] + A.eM[t] - 0.1 ? esc(fn(kB)) : "parecidas"}</td></tr>`;
+      const altTxt = (k, alts) => alts.length ? `${esc(fn(k))} rendiría mejor con ${alts.map(a => `${esc(nm(a.o))} (${fs(a.fs, 1)} en foursomes)`).join(" o ")}.` : "";
+      body = `
+      <section class="card glass rec">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div><div class="eyebrow">Pareja</div><h2 style="font-size:22px">${esc(nm(kA))} + ${esc(nm(kB))}</h2><div class="muted">${esc(co.l)} · par ${par}${Object.keys(form).length ? " · con las vueltas de este torneo" : ""}</div></div>
+          <div class="compat ${verdict.c}"><div class="cv">${compat}</div><div><b>${verdict.t}</b><div class="muted" style="font-size:11.5px">compatibilidad (0–100)</div><div class="muted" style="font-size:11.5px;max-width:260px">${edgeTxt}</div></div></div>
+        </div>
+        <div class="kpis" style="margin-top:14px">
+          ${KPI("Foursomes", fs(fsTot, 1), `${f(par + fsTot, 1)} golpes · ${rFs.pos}.ª mejor de ${rFs.tot} parejas posibles`)}
+          ${KPI("Fourball", fs(fb, 1), `${f(par + fb, 1)} golpes · ${rFb.pos}.ª de ${rFb.tot}`)}
+          ${KPI("Por separado", `${fs(soloA, 1)} / ${fs(soloB, 1)}`, `${esc(fn(kA))} / ${esc(fn(kB))}, cada una sola`)}
+          ${KPI("Salida en impares", esc(fn(tOdd)), diffOrder >= 0.05 ? `${f(diffOrder, 2)} golpes mejor que al revés` : "da casi igual el orden")}
+        </div>
+        <div class="grid2" style="margin-top:14px">
+          <div class="state ${rSynFs.score >= 66 ? "good" : rSynFs.score <= 33 ? "bad" : ""}"><div class="eyebrow">En foursomes</div><p>${me.fsSyn >= 0 ? `Juntas hacen ${f(me.fsSyn, 2)} golpes menos que la media de las dos jugando solas` : `Juntas hacen ${f(-me.fsSyn, 2)} golpes más que la media de las dos jugando solas`}: complementariedad ${rSynFs.score}/100 (puesto ${rSynFs.pos} de ${rSynFs.tot}).</p></div>
+          <div class="state ${rSynFb.score >= 66 ? "good" : rSynFb.score <= 33 ? "bad" : ""}"><div class="eyebrow">En fourball</div><p>La mejor bola de las dos baja ${f(me.fbSyn, 1)} golpes respecto a la mejor de ellas jugando sola: complementariedad ${rSynFb.score}/100 (puesto ${rSynFb.pos} de ${rSynFb.tot}). Suma más cuanto más birdies hacen y en hoyos distintos fallan.</p></div>
+        </div>
+        ${altA.length || altB.length ? `<div class="warnbox" style="margin-top:12px"><b>Hay parejas mejores para foursomes.</b> ${altTxt(kA, altA)} ${altTxt(kB, altB)}</div>` : `<div class="infobox" style="margin-top:12px">Ninguna de las dos tiene una compañera claramente mejor para foursomes (más de medio golpe).</div>`}
+        ${formTxt.length ? `<div class="infobox" style="margin-top:10px"><b>Vueltas de este torneo.</b> ${formTxt.map(esc).join(" ")}</div>` : ""}
+      </section>
+      <section class="card glass"><h3>Quién sale en cada hoyo (foursomes) <small>${esc(fn(tOdd))} en los impares, ${esc(fn(tEven))} en los pares</small></h3>
+        <div class="holes tee">${fsBest.holes.map(h => `<span class="h p${h.par} ${h.tee === (aOdd ? "A" : "B") ? "ta" : "tb"}" title="Hoyo ${h.hole} · par ${h.par} · sale ${esc(fn(h.tee === "A" ? kA : kB))} · green ${pc(h.g)} · esperado ${fs(h.e, 2)}"><i>${h.hole}</i>${h.par}<em>${esc(fn(h.tee === "A" ? kA : kB)).slice(0, 3)}</em></span>`).join("")}</div>
+        <ul class="why">${why.map(w => `<li>${esc(w)}</li>`).join("")}<li>Con ${esc(fn(tOdd))} en los impares la pareja hace ${fs(fsBest.tot + adj, 2)} por vuelta; al revés, ${fs(fsOther.tot + adj, 2)}.${diffOrder < 0.15 ? " La diferencia es pequeña: podéis decidir por otros motivos (quién está más cómoda con el driver, el primer tee, etc.)." : ""}</li>
+        ${hA || hB ? `<li>En este torneo, hoyo a hoyo: ${[[kA, hA], [kB, hB]].filter(z => z[1]).map(([k, h]) => `${esc(fn(k))} va ${fs(h.odd, 1)} en los impares y ${fs(h.even, 1)} en los pares (por cada 9 hoyos)`).join("; ")}. Con dos vueltas es poco para decidir, pero sirve como pista.</li>` : ""}</ul>
+      </section>
+      <div class="grid2">
+        <section class="card glass"><h3>Sus estadísticas, frente a frente <small>entre paréntesis, hoyos con ese dato</small></h3>
+          <div class="tw"><table><thead><tr><th></th><th class="n">${esc(fn(kA))}</th><th class="n">${esc(fn(kB))}</th><th>Mejor</th></tr></thead><tbody>${rows.map(rateRow).join("")}${[3, 4, 5].map(gRow).join("")}</tbody></table></div>
+          <p class="muted" style="font-size:11.5px;margin:6px 0 0">Score con green / sin green: media sobre el par en ese tipo de hoyo cuando llega al green en regulación y cuando no (refleja juego corto y putt). Con pocos hoyos, cada porcentaje se acerca a la media del grupo.</p></section>
+        <section class="card glass"><h3>Mejores compañeras <small>foursomes, en este campo</small></h3>
+          ${[[kA, bestA], [kB, bestB]].map(([k, l]) => `<h4 class="h4">${esc(nm(k))}</h4><div class="tw"><table><tbody>${l.slice(0, 4).map((p, i) => `<tr${(p.o === kA || p.o === kB) ? ' class="hl"' : ""}><td>${i + 1}</td><td>${esc(nm(p.o))}</td><td class="n">foursomes <b>${fs(p.fs, 1)}</b></td><td class="n">fourball <b>${fs(p.fb, 1)}</b></td><td><button class="btn sm" data-pair="${k}|${p.o}">Ver</button></td></tr>`).join("")}</tbody></table></div>`).join("")}
+        </section>
+      </div>
+      <section class="card glass"><h3>Cómo se calcula</h3><ul class="why">
+        <li><b>Foursomes:</b> en cada hoyo se reparten los golpes como en golpe alterno. En par 3, la que sale pega al green. En par 4, la que sale pega el drive y la compañera el golpe al green. En par 5, la que sale pega el primero y el tercero. Alrededor y dentro del green se usa la media de las dos. Con sus porcentajes reales sale el score esperado de cada hoyo.</li>
+        <li><b>Fourball:</b> en cada hoyo cuenta el mejor score de las dos, usando cómo se reparten sus scores en pares 3, 4 y 5.</li>
+        <li><b>Compatibilidad:</b> cuánto mejor (o peor) rinden juntas de lo que rinden por separado, comparado con todas las parejas posibles del grupo. Una pareja puede ser muy fuerte y poco compatible (dos jugadoras muy buenas con el mismo perfil), o al revés.</li>
+        <li><b>Vueltas del torneo:</b> cambian su nivel esperado, pero sin olvidar su historial. Dos vueltas pesan más en una jugadora con pocas vueltas guardadas que en una con muchas.</li>
+        <li>No mide química, nervios ni cómo se llevan: eso lo sabe el equipo técnico.</li>
+      </ul></section>`;
+    }
+    $app.innerHTML = shell("pair", subnav("pair", pool) + head + body);
+    bindShell();
+    const re = () => { saveC(); const y = scrollY; renderPair(pool, $app, shell, bindShell); scrollTo(0, y); };
+    [0, 1].forEach(i => { const el = document.getElementById("pp" + i); if (el) el.addEventListener("change", () => { const s2 = sel.slice(); s2[i] = el.value; Cc.pairBy[pool] = s2; re(); }); });
+    const sw = document.getElementById("pswap"); if (sw) sw.addEventListener("click", () => { Cc.pairBy[pool] = [sel[1], sel[0]]; re(); });
+    document.querySelectorAll("[data-er]").forEach(el => el.addEventListener("change", () => {
+      const [k, r] = el.dataset.er.split("|"); const v = el.value.trim();
+      if (v && (!parseEventRound(v, par, pars) || parseEventRound(v, par, pars).error)) { toast("Escribe el total (por ejemplo 74) o los 18 golpes", 3500); return; }
+      const arr = (Cc.evR[ev.id][k] = Cc.evR[ev.id][k] || []); arr[+r] = v; re();
+    }));
+    document.querySelectorAll("[data-pair]").forEach(b => b.addEventListener("click", () => { Cc.pairBy[pool] = b.dataset.pair.split("|"); re(); window.scrollTo(0, 0); }));
+    const pp = document.getElementById("pprint"); if (pp) pp.addEventListener("click", () => window.print());
+  }
+
+  return { renderExplore, renderCombos, renderPair };
 };

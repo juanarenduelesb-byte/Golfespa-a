@@ -87,7 +87,7 @@
 
   /* ---------- marco ---------- */
   function shell(active, inner) {
-    const sel = active === "sel" || active === "comb";
+    const sel = active === "sel" || active === "comb" || active === "pair";
     const m = sel ? st.selPool || st.mode : st.mode;
     const sub = active === "dash" ? "/dash" : sel ? "/" + active : "";
     return `
@@ -875,7 +875,7 @@
       try { await api("/api/me"); st.authed = true; } catch (e) { if (e.message !== "401") renderLogin(e.message === "Failed to fetch" ? "No hay conexión con el servidor." : ""); return; }
     }
     const [, mode, sub, id] = h.split("/");
-    const selPage = sub === "sel" || sub === "comb";
+    const selPage = sub === "sel" || sub === "comb" || sub === "pair";
     st.mode = mode === "nac" ? "nac" : "ncaa";
     if (selPage) st.selPool = mode === "all" ? "all" : st.mode;
     window.scrollTo(0, 0);
@@ -884,7 +884,7 @@
     if (sub === "p" && id) { if (!st.pd || st.pd.pid !== id) st.pd = { pid: id, basis: null, range: "all" }; return renderPlayer(id, h.split("/")[4]); }
     if (sub === "r" && id) return renderReport(id);
     if (sub === "dash") return renderDash();
-    if (selPage && SEL) { document.title = `Área privada · Selección`; return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
+    if (selPage && SEL) { document.title = `Área privada · Selección`; return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
     return renderList();
   }
   window.addEventListener("hashchange", () => route());
