@@ -69,18 +69,20 @@ window.SelPages = function (C) {
   const better = (k, a, b) => (XM[k].low ? a < b : a > b);
 
   /* ---------- universo de jugadoras ---------- */
-  function universe(pool) {
+  function universe(pool, match) {
     const modes = pool === "all" ? ["ncaa", "nac"] : [pool];
     return modes.flatMap(m => (J[m] || []).map(p => {
       const rs = (st.reports[m] || []).filter(r => r.pid === p.id).sort((a, b) => a.created - b.created);
       const key = m + ":" + p.id;
-      return { key, mode: m, p, rs, group: groupOf(m, p), pub: pubRounds(key, rs) };
+      return { key, mode: m, p, rs, group: groupOf(m, p), pub: pubRounds(key, rs, match) };
     }));
   }
-  /* resultados públicos de la web (golpes por vuelta) como vueltas de las que solo se sabe el total.
-     Si ese torneo ya está en un Excel de la jugadora, manda el Excel (tiene el hoyo a hoyo) y no se cuenta dos veces. */
-  function pubRounds(key, rs) {
-    const list = (J.res && J.res[key]) || [];
+  /* De la web pública SOLO se cogen las vueltas de stroke play del propio torneo por equipos (las que juegan antes del match play).
+     Todo lo demás sale de los Excel subidos. Si ese torneo ya está en un Excel, manda el Excel y no se cuenta dos veces. */
+  function pubRounds(key, rs, match) {
+    if (!match || !rs.length) return [];
+    const re = new RegExp(match.re, "i");
+    const list = ((J.res && J.res[key]) || []).filter(e => re.test(e.n || "") && e.b >= match.a && e.a <= match.b);
     if (!list.length) return [];
     const xr = rs.length ? E.mergeRounds(rs).filter(r => r.complete && r.date) : [];
     const out = [];
@@ -93,7 +95,8 @@ window.SelPages = function (C) {
   const addDays = (iso, d) => { const t = new Date(iso + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
   const minDate = (a, b) => (b && a > b ? b : a);
   const allRounds = u => (u.rs.length ? E.mergeRounds(u.rs) : []).concat(u.pub);
-  const hasData = u => u.rs.length || u.pub.length;
+  /* solo cuentan las jugadoras con algún Excel subido */
+  const hasData = u => u.rs.length > 0;
   function groupPoolOf(U) { const g = { 3: [], 4: [], 5: [] }; U.forEach(u => { if (u.rs.length) E.mergeRounds(u.rs).forEach(r => { if (r.complete && r.holes && r.type === "Torneo") r.holes.forEach(h => { if (g[h.par]) g[h.par].push(h.sc - h.par); }); }); }); return g; }
   function roundsOf(u, F) {
     if (!u.rs.length) return [];
@@ -569,13 +572,14 @@ window.SelPages = function (C) {
           <div><b>Jugadoras disponibles</b> <span class="muted">· ${list.length - nX}${nF ? ` · ${nF} fija${nF > 1 ? "s" : ""}` : ""}${nX ? ` · ${nX} no disponible${nX > 1 ? "s" : ""}` : ""}</span></div>
           <span class="muted" style="font-size:12px">Pulsa una vez = fija 📌 · otra = no disponible ✕ · otra = vuelve a contar</span>
         </div>
-        ${groups || `<p class="muted">Ninguna jugadora de este grupo tiene datos todavía.</p>`}
+        ${groups || `<p class="muted">Ninguna jugadora de este grupo tiene un Excel subido todavía.</p>`}
+        ${(() => { const no = U.filter(u => !hasData(u)); return no.length ? `<details class="adv" style="margin-top:8px"><summary>${no.length} sin Excel subido: no cuentan</summary><p class="muted" style="font-size:12.5px;margin:6px 0 0">${no.map(u => esc(u.p.n)).join(" · ")}</p></details>` : ""; })()}
         ${pool === "all" ? `<div class="muted" style="font-size:12px;margin-top:8px">NCAA y Nacional juntas: los scores no se ajustan por la dificultad de cada campo (EE. UU. contra España).</div>` : ""}
       </div>`;
   }
   function renderCombos(pool, $app, shell, bindShell) {
     st.selPool = pool;
-    const U = universe(pool);
+    const U = universe(pool, (EVENTS.find(e => e.id === Cc.event) || EVENTS[0]).match || null);
     const forced = (Cc.forcedBy[pool] || []), excluded = (Cc.excludedBy[pool] || []);
     const players = U.filter(u => hasData(u) && !excluded.includes(u.key));
     const evSel = EVENTS.find(e => e.id === Cc.event) || EVENTS[0];
@@ -810,9 +814,9 @@ window.SelPages = function (C) {
     const it = k => (sp ? sp.indiv.find(x => x.key === k) : null);
     return `<section class="card glass"><h3>Todas las jugadoras <small>esperado en este campo (par ${SIM.coursePar(F.course)}) con los ajustes elegidos</small></h3>
       <div class="tw"><table><thead><tr><th>#</th><th>Jugadora</th><th class="n">Vueltas</th><th class="n">Esperado/vuelta</th><th class="n">Media real</th><th class="n">Últimas ${5}</th><th class="n">σ</th><th class="n">Margen de su nivel</th>${d.models.some(m => m.ev) ? `<th class="n">En este torneo</th>` : ""}${sp ? `<th class="n">En el equipo</th><th>Estado</th>` : ""}</tr></thead><tbody>
-      ${list.map((m, i) => { const x = it(m.key), inB = sp && sp.best.keys.includes(m.key); return `<tr><td>${i + 1}</td><td style="white-space:nowrap"><b>${esc(uBy[m.key].p.n)}</b>${tag(uBy[m.key])}<div class="muted" style="font-size:11.5px">${esc(uBy[m.key].group || "")}</div></td><td class="n">${m.n}<div class="muted" style="font-size:11px">${[m.nX ? `${m.nX} Excel` : "", m.nW ? `${m.nW} web` : "", m.nP ? `${m.nP} práct.` : ""].filter(Boolean).join(" · ")}</div></td><td class="n"><b>${fs(d.exp[m.key], 2)}</b></td><td class="n">${fs(m.tpMean, 2)} <span class="muted">par ${f(m.parMean, 0)}</span></td><td class="n">${m.n > 5 ? fs(m.recent, 2) : "—"}</td><td class="n">${m.sd == null ? "—" : f(m.sd, 1)}</td><td class="n">± ${f(1.28 * m.levelSd, 1)}</td>${d.models.some(z => z.ev) ? `<td class="n">${m.ev ? `${m.ev.tps.map(v => E.ftp(v)).join(", ")} <span class="muted">(${m.ev.src === "manual" ? "a mano" : "web"})</span><div class="muted" style="font-size:11px">ajuste ${fs(m.shift, 1)}</div>` : "—"}</td>` : ""}${sp ? `<td class="n">${x ? pct(x.inTeam) : "—"}</td><td>${forced.includes(m.key) ? '<span class="chip acc">📌 Fija</span>' : inB ? '<span class="chip good">En el equipo</span>' : d.eligible.includes(m.key) ? "" : `<span class="chip warn">&lt; ${Cc.minN} vueltas</span>`}</td>` : ""}</tr>`; }).join("")}
+      ${list.map((m, i) => { const x = it(m.key), inB = sp && sp.best.keys.includes(m.key); return `<tr><td>${i + 1}</td><td style="white-space:nowrap"><b>${esc(uBy[m.key].p.n)}</b>${tag(uBy[m.key])}<div class="muted" style="font-size:11.5px">${esc(uBy[m.key].group || "")}</div></td><td class="n">${m.n}<div class="muted" style="font-size:11px">${[m.nX ? `${m.nX} Excel` : "", m.nW ? `${m.nW} de este torneo (web)` : "", m.nP ? `${m.nP} práct.` : ""].filter(Boolean).join(" · ")}</div></td><td class="n"><b>${fs(d.exp[m.key], 2)}</b></td><td class="n">${fs(m.tpMean, 2)} <span class="muted">par ${f(m.parMean, 0)}</span></td><td class="n">${m.n > 5 ? fs(m.recent, 2) : "—"}</td><td class="n">${m.sd == null ? "—" : f(m.sd, 1)}</td><td class="n">± ${f(1.28 * m.levelSd, 1)}</td>${d.models.some(z => z.ev) ? `<td class="n">${m.ev ? `${m.ev.tps.map(v => E.ftp(v)).join(", ")} <span class="muted">(${m.ev.src === "manual" ? "a mano" : "web"})</span><div class="muted" style="font-size:11px">ajuste ${fs(m.shift, 1)}</div>` : "—"}</td>` : ""}${sp ? `<td class="n">${x ? pct(x.inTeam) : "—"}</td><td>${forced.includes(m.key) ? '<span class="chip acc">📌 Fija</span>' : inB ? '<span class="chip good">En el equipo</span>' : d.eligible.includes(m.key) ? "" : `<span class="chip warn">&lt; ${Cc.minN} vueltas</span>`}</td>` : ""}</tr>`; }).join("")}
       </tbody></table></div>
-      <p class="muted" style="font-size:11.5px;margin:6px 0 0">«Esperado/vuelta»: lo que haría en un campo con estos pares 3, 4 y 5, a partir de su media en cada tipo de hoyo. «Margen de su nivel»: cuánto podría variar su media real por tener pocas vueltas (80 %). σ: cuánto cambia de una vuelta a otra. Las vueltas «web» son los resultados de la web pública (solo el total de cada vuelta); si ese torneo está también en un Excel, cuenta solo el Excel.</p>
+      <p class="muted" style="font-size:11.5px;margin:6px 0 0">«Esperado/vuelta»: lo que haría en un campo con estos pares 3, 4 y 5, a partir de su media en cada tipo de hoyo. «Margen de su nivel»: cuánto podría variar su media real por tener pocas vueltas (80 %). σ: cuánto cambia de una vuelta a otra. Todas las vueltas salen de sus Excel. De la web pública solo se cogen sus vueltas de stroke play de este mismo torneo (columna «En este torneo»); si también están en un Excel, cuenta solo el Excel.</p>
     </section>`;
   }
   function tryCard(sp, d, uBy, pool, stroke) {
@@ -868,8 +872,8 @@ window.SelPages = function (C) {
   }
   function renderPair(pool, $app, shell, bindShell) {
     st.selPool = pool;
-    const U = universe(pool);
     const ev = EVENTS.find(e => e.id === Cc.event) || EVENTS[0];
+    const U = universe(pool, ev.match || null);
     const co = courseOf();
     const course = co.pars ? { pars: co.pars, 3: co[3], 4: co[4], 5: co[5] } : { 3: co[3], 4: co[4], 5: co[5] };
     const pars = SIM.coursePars(course), par = SIM.coursePar(course);
@@ -912,7 +916,7 @@ window.SelPages = function (C) {
     if (cand.length >= 2) {
       const prior = PAIR.pooled(cand.map(x => x.c));
       const R = Object.fromEntries(cand.map(x => [x.key, PAIR.rates(x.c, prior)]));
-      /* nivel de cada una: el del modelo (Excel + resultados de la web + vueltas de este torneo); los porcentajes por golpe dan la forma de jugar */
+      /* nivel de cada una: el del modelo (vueltas de sus Excel + vueltas de este torneo); los porcentajes por golpe dan la forma de jugar */
       const lvl = Object.fromEntries(cand.map(x => [x.key, x.m.exp(course) - PAIR.solo(R[x.key], pars)]));
       const sh = k => lvl[k] || 0;
       const form = Object.fromEntries(cand.filter(x => x.m.ev).map(x => [x.key, { ent: x.m.ev.tps, exp: x.m.ev.exp, evMean: x.m.ev.mean, w: x.m.ev.w, shift: x.m.ev.shift, src: x.m.ev.src }]));
@@ -1003,7 +1007,7 @@ window.SelPages = function (C) {
         <li><b>Foursomes:</b> en cada hoyo se reparten los golpes como en golpe alterno. En par 3, la que sale pega al green. En par 4, la que sale pega el drive y la compañera el golpe al green. En par 5, la que sale pega el primero y el tercero. Alrededor y dentro del green se usa la media de las dos. Con sus porcentajes reales sale el score esperado de cada hoyo.</li>
         <li><b>Fourball:</b> en cada hoyo cuenta el mejor score de las dos, usando cómo se reparten sus scores en pares 3, 4 y 5.</li>
         <li><b>Compatibilidad:</b> cuánto mejor (o peor) rinden juntas de lo que rinden por separado, comparado con todas las parejas posibles del grupo. Una pareja puede ser muy fuerte y poco compatible (dos jugadoras muy buenas con el mismo perfil), o al revés.</li>
-        <li><b>Nivel:</b> sale de todas sus vueltas de torneo: las de los Excel y los resultados publicados en la web (de esos solo se sabe el total de cada vuelta). Los porcentajes de calles y greenes, solo de los Excel.</li>
+        <li><b>Nivel:</b> sale solo de las vueltas de sus Excel subidos. De la web pública solo se cogen sus vueltas de stroke play de este mismo torneo, en cuanto se publican.</li>
         <li><b>Vueltas del torneo:</b> se cogen solas de la web en cuanto se publican y cambian su nivel esperado sin olvidar su historial. Dos vueltas pesan más en una jugadora con pocas vueltas guardadas que en una con muchas.</li>
         <li>No mide química, nervios ni cómo se llevan: eso lo sabe el equipo técnico.</li>
       </ul></section>`;
