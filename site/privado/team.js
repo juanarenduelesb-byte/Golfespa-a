@@ -557,6 +557,35 @@ window.SelPages = function (C) {
     const el = document.getElementById("cres"); if (el && pending && pending.draw) pending.draw(d);
   }
 
+  /* ¿quién juega? NCAA, Nacional o las dos; se elige solo según el torneo y se puede cambiar */
+  const POOL_TXT = { all: "NCAA y Nacional", ncaa: "solo NCAA", nac: "solo Nacional" };
+  function whoBlock(pool, U, ev, otro, forced, excluded) {
+    const UA = universe("all").filter(hasData);
+    const cnt = m => UA.filter(u => u.mode === m).length;
+    const on = m => pool === "all" || pool === m;
+    const auto = ev.pool && !otro ? (ev.pool === pool ? `Elegido solo para este torneo: ${POOL_TXT[pool]}.` : `Para este torneo lo normal sería ${POOL_TXT[ev.pool]}. <button class="linkb" data-who-set="${ev.pool}">Usar eso</button>`) : "Elige qué jugadoras pueden ir a este torneo.";
+    const list = U.filter(hasData);
+    const nF = list.filter(u => forced.includes(u.key)).length, nX = list.filter(u => excluded.includes(u.key)).length;
+    const chip = u => { const st2 = forced.includes(u.key) ? "f" : excluded.includes(u.key) ? "x" : ""; return `<button data-cp="${u.key}" class="tri ${st2}" title="${st2 === "f" ? "Fija: siempre en el equipo" : st2 === "x" ? "No disponible" : "Disponible"}">${st2 === "f" ? "📌 " : st2 === "x" ? "✕ " : ""}${esc(u.p.n)}</button>`; };
+    const groups = ["ncaa", "nac"].filter(on).map(m => { const g = list.filter(u => u.mode === m); return g.length ? `<div class="h4" style="margin-top:10px">${m === "ncaa" ? "NCAA · universidades de EE. UU." : "Nacional · en España"} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">(${g.length})</span></div><div class="pick">${g.map(chip).join("")}</div>` : ""; }).join("");
+    const marked = list.filter(u => forced.includes(u.key) || excluded.includes(u.key));
+    return `<div class="who">
+        <div class="row" style="justify-content:space-between;gap:8px"><b>¿Quién juega?</b><span class="muted" style="font-size:12.5px">${auto}</span></div>
+        <div class="who-t">
+          <button class="whob" data-who="ncaa" aria-pressed="${on("ncaa")}"><span class="ck2">${on("ncaa") ? "✓" : ""}</span><span><b>NCAA</b><small>Universidades de EE. UU. · ${cnt("ncaa")} con datos</small></span></button>
+          <button class="whob" data-who="nac" aria-pressed="${on("nac")}"><span class="ck2">${on("nac") ? "✓" : ""}</span><span><b>Nacional</b><small>Jugadoras en España · ${cnt("nac")} con datos</small></span></button>
+        </div>
+        ${pool === "all" ? `<div class="muted" style="font-size:12px;margin-top:8px">Se comparan juntas para el equipo nacional. Ojo: los scores no se ajustan por la dificultad de cada campo (EE. UU. contra España).</div>` : ""}
+        <div class="row" style="justify-content:space-between;margin-top:12px;gap:8px">
+          <div><b>${list.length - nX}</b> disponibles${nF ? ` · <b>${nF}</b> fija${nF > 1 ? "s" : ""}` : ""}${nX ? ` · <b>${nX}</b> no disponible${nX > 1 ? "s" : ""}` : ""}</div>
+          ${marked.length ? `<div class="pick" style="margin:0">${marked.map(chip).join("")}</div>` : ""}
+        </div>
+        <details class="adv" ${Cc._plist ? "open" : ""} id="plist"><summary>Marcar fijas o no disponibles</summary>
+          <p class="muted" style="font-size:12px;margin:6px 0 0">Todas cuentan salvo que pulses: una vez = fija 📌 (va seguro), otra = no disponible ✕, otra = vuelve a contar.</p>
+          ${groups || `<p class="muted">Ninguna jugadora tiene datos todavía.</p>`}
+        </details>
+      </div>`;
+  }
   function renderCombos(pool, $app, shell, bindShell) {
     st.selPool = pool;
     const U = universe(pool);
@@ -597,10 +626,7 @@ window.SelPages = function (C) {
         </div>
         ${co.pars ? `<div class="holes" aria-label="Pares hoyo a hoyo">${co.pars.map((p, i) => `<span class="h p${p}" title="Hoyo ${i + 1}: par ${p}"><i>${i + 1}</i>${p}</span>`).join("")}</div><div class="muted" style="font-size:11.5px">Pares de la ${esc(co.src)}.${Cc.parsText ? "" : " El comité puede jugar algún hoyo con otro par en el torneo: si pasa, elige «Otro torneo» y pega los pares definitivos."}</div>` : ""}
         ${ev.note && !otro ? `<div class="infobox" style="margin-top:10px">${esc(ev.note)}</div>` : ""}
-        ${pool === "all" ? `<div class="warnbox" style="margin-top:10px"><b>Se mezclan NCAA y Nacional</b> para elegir el equipo nacional. Los scores no están ajustados por la dificultad de cada campo (EE. UU. contra España): una jugadora que juega campos más duros sale perjudicada.</div>` : ""}
-        <div class="fld" style="margin-top:14px"><label>Jugadoras disponibles <span class="muted" style="text-transform:none;letter-spacing:0">· todas cuentan salvo que pulses: una vez = fija 📌, otra = no disponible ✕</span></label>
-          <div class="pick">${U.filter(hasData).map(u => { const s = forced.includes(u.key) ? "f" : excluded.includes(u.key) ? "x" : ""; return `<button data-cp="${u.key}" class="tri ${s}" title="${s === "f" ? "Fija: siempre en el equipo" : s === "x" ? "No disponible" : "Disponible"}">${s === "f" ? "📌 " : s === "x" ? "✕ " : ""}${esc(u.p.n)}${pool === "all" ? ` · ${u.mode === "ncaa" ? "NCAA" : "Nac."}` : ""}</button>`; }).join("") || `<span class="muted">Ninguna jugadora tiene informes todavía.</span>`}</div>
-        </div>
+        ${whoBlock(pool, U, ev, otro, forced, excluded)}
         <details class="adv" ${Cc._adv ? "open" : ""}><summary>Ajustes avanzados</summary>
           <div class="filters">
             ${num("cN", Cc.N, 2, 12, "Jugadoras en el equipo")}
@@ -639,6 +665,16 @@ window.SelPages = function (C) {
       if (ev.pool && ev.pool !== pool) { toast(ev.pool === "all" ? "Equipo nacional: se miran NCAA y Nacional juntas" : ev.pool === "nac" ? "Torneo sub-18: se miran las nacionales" : "Torneo universitario: se miran las NCAA"); location.hash = `#/${ev.pool}/comb`; return; }
       re();
     }));
+    $app.querySelectorAll("[data-who]").forEach(b => b.addEventListener("click", () => {
+      const m = b.dataset.who, other = m === "ncaa" ? "nac" : "ncaa";
+      const onM = pool === "all" || pool === m;
+      let next;
+      if (onM) { if (pool === "all") next = other; else { toast("Tiene que jugar al menos un grupo"); return; } }
+      else next = "all";
+      saveC(); location.hash = `#/${next}/comb`;
+    }));
+    $app.querySelectorAll("[data-who-set]").forEach(b => b.addEventListener("click", () => { saveC(); location.hash = `#/${b.dataset.whoSet}/comb`; }));
+    const pl = $app.querySelector("#plist"); if (pl) pl.addEventListener("toggle", () => (Cc._plist = pl.open));
     const fm = $app.querySelector("#cfmt"); if (fm) fm.addEventListener("change", () => { const P = PRESETS[fm.value]; Object.assign(Cc, { preset: fm.value, N: P.N, K: P.K, R: P.R, foursomes: P.foursomes, fourball: P.fourball, singles: P.singles }); re(); });
     const cc = $app.querySelector("#ccourse"); if (cc) cc.addEventListener("change", () => { if (COURSES[cc.value]) { Cc.course = cc.value; Cc.parsText = ""; } re(); });
     const cp = $app.querySelector("#cpars"); if (cp) cp.addEventListener("change", () => { const v = cp.value.trim(); if (v && !parsePars(v)) { toast("Hacen falta 18 pares (números 3, 4 o 5)", 3500); return; } Cc.parsText = v; re(); });
