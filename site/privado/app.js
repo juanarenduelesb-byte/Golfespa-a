@@ -66,11 +66,11 @@
         if (!res.ok) continue;
         const buf = await res.arrayBuffer();
         const wb = XLSX.read(buf, { cellDates: true });
-        const parsed = E.parseWorkbook(XLSX, wb, r.file_name || "estadisticas.xlsx", { calendar: ((J.res || {})[`${mode}:${r.pid}`] || []).map(e => ({ n: e.n, a: e.a, b: e.b })) });
+        const parsed = E.parseWorkbook(XLSX, wb, r.file_name || "estadisticas.xlsx", { calendar: ((J.res || {})[`${mode}:${r.pid}`] || []).map(e => ({ n: e.n, a: e.a, b: e.b, par: e.par })), colmap: r.data.colmap && r.data.colmap.manual ? r.data.colmap : null });
         const mAll = E.compute(parsed.rounds, "todas");
         if (!mAll.n) continue;
         const warnings = [...parsed.warnings, ...E.checkSummary(parsed, mAll)];
-        const data = { v: E.PARSER, rounds: parsed.rounds, title: parsed.title, fileName: r.file_name, source: parsed.source, info: parsed.info, sheets: parsed.sheets, extras: parsed.extras || [], sgRef: parsed.sgRef || null, roundsOnly: !!parsed.roundsOnly };
+        const data = { v: E.PARSER, rounds: parsed.rounds, title: parsed.title, fileName: r.file_name, source: parsed.source, info: parsed.info, sheets: parsed.sheets, extras: parsed.extras || [], sgRef: parsed.sgRef || null, roundsOnly: !!parsed.roundsOnly, colmap: parsed.colmap || null };
         await api(`/api/reports/${r.id}/data`, { method: "PUT", body: JSON.stringify({ data, warnings, source: parsed.source }) });
         r.data = data; r.warnings = warnings; r.source = parsed.source; done++;
       } catch (e) { console.warn("No se pudo releer", r.id, e); }
@@ -463,17 +463,23 @@
     const prev = document.getElementById("prev");
     prev.innerHTML = `<p class="muted" style="margin-top:12px">Leyendo «${esc(file.name)}»…</p>`;
     if (file.size > 6e6) { prev.innerHTML = `<div class="badbox" style="margin-top:12px">El archivo pesa ${f(file.size / 1e6, 1)} MB. El máximo es 6 MB.</div>`; return; }
-    let parsed, buf;
-    try {
-      buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { cellDates: true, dense: false });
-      parsed = E.parseWorkbook(XLSX, wb, file.name, { calendar: ((J.res || {})[`${st.mode}:${p.id}`] || []).map(e => ({ n: e.n, a: e.a, b: e.b })) });
-    } catch (e) {
-      prev.innerHTML = `<div class="badbox" style="margin-top:12px">No se ha podido leer el Excel: ${esc(e.message)}</div>`;
-      return;
-    }
+    let buf, wb;
+    try { buf = await file.arrayBuffer(); wb = XLSX.read(buf, { cellDates: true, dense: false }); }
+    catch (e) { prev.innerHTML = `<div class="badbox" style="margin-top:12px">No se ha podido abrir el archivo: ${esc(e.message)}. ¿Es un Excel (.xlsx)?</div>`; return; }
+    try { await Promise.all(["ncaa", "nac"].map(m => loadReports(m))); } catch (e) {}
+    /* columnas elegidas a mano en Excel anteriores: si llega uno con la misma estructura, se lee igual */
+    const knownMaps = ["ncaa", "nac"].flatMap(m => (st.reports[m] || []).map(r => r.data && r.data.colmap).filter(c => c && c.manual && c.sig));
+    const base = { calendar: ((J.res || {})[`${st.mode}:${p.id}`] || []).map(e => ({ n: e.n, a: e.a, b: e.b, par: e.par })), knownMaps };
+    const run = extra => showParsed(p, file, buf, wb, base, extra || {}, run);
+    run();
+  }
+  function showParsed(p, file, buf, wb, base, extra, run) {
+    const prev = document.getElementById("prev");
+    let parsed;
+    try { parsed = E.parseWorkbook(XLSX, wb, file.name, { ...base, ...extra }); }
+    catch (e) { return showMapper(prev, e.inspect || E.inspectWorkbook(XLSX, wb), extra.colmap ? `Con esas columnas no sale ninguna vuelta: ${e.message}` : "No he reconocido este Excel por mi cuenta.", extra.colmap || null, cm => run({ colmap: cm })); }
     const mAll = E.compute(parsed.rounds, "todas");
-    if (!mAll.n) { prev.innerHTML = `<div class="badbox" style="margin-top:12px">El Excel no tiene ninguna vuelta completa de 18 hoyos. Sin vueltas completas no se pueden calcular medias.</div>`; return; }
+    if (!mAll.n) return showMapper(prev, parsed.inspect || E.inspectWorkbook(XLSX, wb), "He leído el Excel pero no sale ninguna vuelta completa de 18 hoyos. Puede que haya tomado mal alguna columna.", parsed.colmap, cm => run({ colmap: cm }));
     const warns = [...parsed.warnings, ...E.checkSummary(parsed, mAll)];
     const prevIds = new Set(E.mergeRounds(reps(st.mode, p.id)).map(r => r.id));
     const dup = parsed.rounds.filter(r => prevIds.has(r.id)).length;
@@ -491,7 +497,8 @@
           <div class="kpi"><div class="l">Score medio</div><div class="v">${f(mAll.score, 2)}</div><div class="s">${fs(mAll.tp, 2)} sobre el par</div></div>
         </div>
         ${warns.length ? `<div class="warnbox"><b>Revisado y corregido (${warns.length})</b><ul>${warns.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : `<div class="infobox">Todo cuadra: el resumen del Excel coincide con lo recalculado desde los hoyos.</div>`}
-        <div class="infobox"><b>Qué se ha leído</b><ul>${parsed.info.map(w => `<li>${esc(w)}</li>`).join("")}${!b64 ? "<li>El Excel pesa más de 1 MB: se guardan sus datos, pero no una copia del archivo original.</li>" : ""}</ul></div>
+        <div class="infobox"><b>Qué se ha leído</b><ul>${parsed.info.map(w => `<li>${esc(w)}</li>`).join("")}${!b64 ? "<li>El Excel pesa más de 1 MB: se guardan sus datos, pero no una copia del archivo original.</li>" : ""}</ul>
+          ${parsed.colmap ? `<div class="row" style="justify-content:space-between;gap:8px;margin-top:6px"><span class="muted" style="font-size:12.5px">Columnas usadas (pestaña «${esc(parsed.colmap.sheet)}»): ${esc(mapSummary(parsed))}</span><button class="btn sm" id="fixcols">¿Algo mal leído? Corregir columnas</button></div>` : ""}</div>
         <div class="row" style="align-items:flex-end">
           <div class="fld" style="margin:0;flex:1;min-width:220px"><label for="per">Nombre del periodo del informe</label><input class="inp" id="per" maxlength="80" value="${esc(suggestPeriod(parsed, mAll))}"></div>
           ${other ? `<label class="row muted" style="gap:6px"><input type="checkbox" id="conf"> Sí, es de ${esc(first(p.n))}</label>` : ""}
@@ -500,6 +507,7 @@
         </div>
       </div>`;
     document.getElementById("cancel").addEventListener("click", () => (prev.innerHTML = ""));
+    const fx = document.getElementById("fixcols"); if (fx) fx.addEventListener("click", () => showMapper(prev, parsed.inspect || E.inspectWorkbook(XLSX, wb), null, parsed.colmap, cm => run({ colmap: cm })));
     document.getElementById("save").addEventListener("click", async () => {
       const per = document.getElementById("per").value.trim();
       if (!per) { document.getElementById("per").focus(); return; }
@@ -509,13 +517,61 @@
       try {
         const res = await api("/api/reports", { method: "POST", body: JSON.stringify({
           mode: st.mode, pid: p.id, period: per, source: parsed.source, file_name: file.name, file_b64: b64, warnings: warns,
-          data: { v: E.PARSER, rounds: parsed.rounds, title: parsed.title, fileName: file.name, source: parsed.source, info: parsed.info, sheets: parsed.sheets, extras: parsed.extras || [], sgRef: parsed.sgRef || null, roundsOnly: !!parsed.roundsOnly },
+          data: { v: E.PARSER, rounds: parsed.rounds, title: parsed.title, fileName: file.name, source: parsed.source, info: parsed.info, sheets: parsed.sheets, extras: parsed.extras || [], sgRef: parsed.sgRef || null, roundsOnly: !!parsed.roundsOnly, colmap: parsed.colmap || null },
         }) });
         await loadReports(st.mode, true);
         toast("Informe generado y dashboard actualizado");
         location.hash = `#/${st.mode}/r/${res.id}`;
       } catch (e) { if (e.message !== "401") { alert("No se ha podido guardar: " + e.message); btn.disabled = false; btn.textContent = "Generar informe"; } }
     });
+  }
+
+  /* ---------- elegir columnas a mano (cuando el Excel no se reconoce solo, o para corregir) ---------- */
+  const MAPF = {
+    holes: [["hole", "Hoyo (1-18)", 1], ["par", "Par del hoyo", 1], ["score", "Golpes en el hoyo", 1], ["date", "Fecha de la vuelta"], ["event", "Torneo"], ["course", "Campo"], ["round", "Número de vuelta"], ["type", "Tipo (torneo / práctica)"], ["putts", "Putts"], ["gir", "Green en regulación (sí/no)"], ["fw", "Calle acertada (sí/no)"], ["pen", "Penalidades"]],
+    rounds: [["date", "Fecha", 1], ["score", "Golpes de la vuelta", 2], ["topar", "Resultado respecto al par (+2, −1…)", 2], ["par", "Par del campo"], ["event", "Torneo"], ["course", "Campo"], ["type", "Tipo (torneo / práctica / clasificación)"], ["putts", "Putts"], ["gir", "Greenes (número o %)"], ["fw", "Calles (número o %)"], ["scr", "Scrambling / up & down (%)"], ["birdies", "Birdies"], ["bogeys", "Bogeys"], ["dbl", "Dobles bogey o peor"], ["onep", "1-putts"], ["threep", "3-putts"], ["pen", "Penalidades"]],
+  };
+  function mapSummary(parsed) {
+    const cm = parsed.colmap, sh = (parsed.inspect || []).find(s => s.n === cm.sheet), nm = j => (sh && sh.cols[j] ? sh.cols[j].name : "col. " + (j + 1));
+    return (MAPF[cm.kind] || []).filter(([k]) => cm.cols[k] != null && cm.cols[k] >= 0).map(([k, l]) => `${l.split(" (")[0]} = «${nm(cm.cols[k])}»`).join(" · ");
+  }
+  function showMapper(prev, inspect, why, cur, apply) {
+    if (!inspect || !inspect.length) { prev.innerHTML = `<div class="badbox" style="margin-top:12px">${esc(why || "")} El Excel no tiene ninguna hoja con datos en forma de tabla.</div>`; return; }
+    let sheet = cur && inspect.some(s => s.n === cur.sheet) ? cur.sheet : (inspect.find(s => Object.keys(s.guess.rounds).length >= 2) || inspect.reduce((a, b) => (b.rows > a.rows ? b : a))).n;
+    let kind = cur ? cur.kind : null;
+    const draw = () => {
+      const S = inspect.find(s => s.n === sheet);
+      if (!kind) kind = S.guess.holes && S.guess.holes.hole != null && S.guess.holes.par != null ? "holes" : "rounds";
+      const pre = cur && cur.sheet === sheet && cur.kind === kind ? cur.cols : S.guess[kind] || {};
+      const opt = (k) => `<option value="-1">— no está en el Excel —</option>` + S.cols.map(c => `<option value="${c.j}" ${pre[k] === c.j ? "selected" : ""}>${esc(c.name)}${c.ex.length ? ` · ej.: ${esc(c.ex.join(", "))}` : ""}</option>`).join("");
+      prev.innerHTML = `<div class="mapbox" style="margin-top:14px">
+        <h3 style="margin:0 0 4px">Dime qué es cada columna</h3>
+        <p class="muted" style="margin:0 0 10px">${why ? esc(why) + " " : ""}Elige la columna de cada dato. La próxima vez que llegue un Excel con esta misma estructura se leerá solo.</p>
+        <div class="filters">
+          <div class="fld"><label for="mpS">Pestaña del Excel</label><select class="inp sm" id="mpS">${inspect.map(s => `<option ${s.n === sheet ? "selected" : ""}>${esc(s.n)}</option>`).join("")}</select></div>
+          <div class="fld"><label for="mpK">Cómo vienen los datos</label><select class="inp sm" id="mpK"><option value="rounds" ${kind === "rounds" ? "selected" : ""}>Una fila por vuelta</option><option value="holes" ${kind === "holes" ? "selected" : ""}>Una fila por hoyo</option></select></div>
+          <div class="muted" style="align-self:flex-end;font-size:12px">${S.rows} filas con datos</div>
+        </div>
+        <div class="mapgrid">${MAPF[kind].map(([k, l, req]) => `<div class="fld"><label for="mp_${k}">${esc(l)}${req === 1 ? " *" : req === 2 ? " **" : ""}</label><select class="inp sm" id="mp_${k}" data-mk="${k}">${opt(k)}</select></div>`).join("")}</div>
+        ${kind === "rounds" ? `<div class="fld" style="margin-top:10px;max-width:320px"><label for="mpPar">Si el Excel no trae el par: par del campo</label><input class="inp sm" id="mpPar" type="number" min="54" max="80" value="${esc(String((cur && cur.parDefault) || 72))}"></div>` : ""}
+        <p class="muted" style="font-size:12px;margin:8px 0 0">* Obligatorio. ${kind === "rounds" ? "** Hace falta uno de los dos: golpes o resultado respecto al par." : ""} Lo que no esté, déjalo en «no está»: no se inventa.</p>
+        <div class="row" style="margin-top:12px;gap:8px"><button class="btn pri" id="mpGo">Leer con estas columnas</button><button class="btn" id="mpX">Cancelar</button></div>
+      </div>`;
+      prev.querySelector("#mpS").addEventListener("change", e => { sheet = e.target.value; kind = null; cur = null; draw(); });
+      prev.querySelector("#mpK").addEventListener("change", e => { kind = e.target.value; draw(); });
+      prev.querySelector("#mpX").addEventListener("click", () => (prev.innerHTML = ""));
+      prev.querySelector("#mpGo").addEventListener("click", () => {
+        const cols = {}; prev.querySelectorAll("[data-mk]").forEach(s => { const v = +s.value; if (v >= 0) cols[s.dataset.mk] = v; });
+        const vals = Object.values(cols); if (new Set(vals).size !== vals.length) { toast("Has elegido la misma columna para dos datos", 3500); return; }
+        const miss = MAPF[kind].filter(([k, , r]) => r === 1 && cols[k] == null).map(([, l]) => l);
+        if (kind === "rounds" && cols.score == null && cols.topar == null) miss.push("golpes o resultado respecto al par");
+        if (miss.length) { toast("Falta: " + miss.join(", "), 4000); return; }
+        const pd = prev.querySelector("#mpPar"), parDefault = pd && +pd.value >= 54 && +pd.value <= 80 ? +pd.value : undefined;
+        apply({ kind, sheet, head: S.head, cols, parDefault });
+      });
+    };
+    draw();
+    prev.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   /* ---------- gráficos (SVG) ---------- */

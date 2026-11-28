@@ -282,3 +282,6 @@ table.heatmap td{border-bottom:2px solid transparent}
 
 .infr{display:block;width:100%;height:calc(100vh - 150px);min-height:620px;border:0;background:transparent;color-scheme:normal}
 @media (max-width:760px){.infr{height:calc(100vh - 200px)}}
+.mapbox{border:1px solid var(--line);border-radius:18px;padding:16px;background:var(--glass-strong,rgba(255,255,255,.5))}
+.mapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px;margin-top:10px}
+.mapgrid select{width:100%}

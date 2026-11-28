@@ -164,6 +164,12 @@
     const find = (key, pred) => { if (map[key] != null) return; const i = h.findIndex(pred); if (i >= 0) map[key] = i; };
     for (const [k, al] of Object.entries(ALIAS)) find(k, x => al.includes(x));
     find("fw", x => /^(calle|calles|fairway|fairways|fir|fw|calle acertada|fairway hit)\b/.test(x));
+    /* nombres menos habituales */
+    find("date", x => /\b(date|fecha)\b/.test(x) && !/(updat|actualiz|birth|nacim)/.test(x));
+    find("hole", x => /^(hoyo|hole|h)\s*(#|n|no|num|numero|number)?\.?$/.test(x));
+    find("score", x => /^(golpes|score|strokes|gross)\b/.test(x) && !/(par|putt|avg|media)/.test(x));
+    find("putts", x => /^putts?\b/.test(x) && !/(%|dist|prox|1|3|one|three)/.test(x));
+    find("gir", x => /^(gir|green|greens|greenes)\b/.test(x) && !/(putt|dist|prox)/.test(x));
     /* resultado del golpe al green en texto (GameForge y similares): «Green missed», «In Position», «Effective Green»… */
     find("land", x => /(aterrizaje|landing|resultado (del )?(approach|aproximacion|golpe al green)|approach result|green result|resultado green)/.test(x));
     /* desde dónde se pega al green: Fairway, Rough, Bunker… */
@@ -212,20 +218,66 @@
     if (!m || +m[2] < 1 || +m[2] > 8) return null;
     return { event: cleanEvent(m[1]), rnd: +m[2] };
   }
-  function parseRoundSheets(sheets, skip) {
+  /* columnas por vuelta a partir de la cabecera (nombres) */
+  /* «Greens %», «GIR (%)», «Calles pct», «Fairways hit», «Putts made»… → se quita el adorno antes de comparar */
+  const bare = x => x.replace(/\s*(\(%\)|\(pct\)|%|pct|percent(age)?|porcentaje|rate|hit|made|acertad[oa]s?|conseguid[oa]s?|totales?|total)\s*$/g, "").replace(/^(%|n\.?|num|numero de|number of|total)\s+/, "").trim();
+  function roundColsOf(head) {
+    const c = {}; for (const [k, re] of Object.entries(RCOL)) { c[k] = head.findIndex(x => re.test(x)); if (c[k] < 0) c[k] = head.findIndex(x => x && re.test(bare(x)) && !(k === "score" && /putt|par\b/.test(x))); }
+    if (c.gir < 0) c.gir = head.findIndex(x => /^(greens?|greenes|gir|green en regulacion|greens? en regulacion|greens? in reg(ulation)?)$/.test(bare(x)));
+    if (c.fw < 0) c.fw = head.findIndex(x => /^(calles?|fairways?|fir|fw|precision( de)? salida|driving accuracy|drive accuracy)$/.test(bare(x)));
+    if (c.scr < 0) c.scr = head.findIndex(x => /^(scrambling|up ?(and|&|\/|y) ?down|recuperaciones?|salvadas?|par saves?)$/.test(bare(x)));
+    /* nombres menos habituales: «Start Date», «Fecha de la vuelta»… */
+    if (c.date < 0) c.date = head.findIndex(x => /\b(date|fecha)\b/.test(x) && !/(updat|actualiz|sync|birth|nacim)/.test(x));
+    if (c.score < 0) c.score = head.findIndex(x => /^(score|golpes|strokes|gross)\b/.test(x) && !/(par|avg|average|media|diff)/.test(x));
+    if (c.putts < 0) c.putts = head.findIndex(x => /^(putts|putts?\b.*(total|ronda|vuelta|round))/.test(x) && !/(gir|1|one|3|three|dist|prox|%)/.test(x));
+    if (c.birdies < 0 && c.under >= 0) c.birdies = c.under;
+    return c;
+  }
+  /* columnas que se reconocen por lo que contienen, aunque el nombre no diga nada:
+     fechas → fecha; números enteros entre 55 y 100 → score de 18 hoyos */
+  function inferRoundCols(rows, i, c) {
+    const body = rows.slice(i + 1, i + 80).filter(Boolean), width = Math.max(0, ...body.map(r => r.length));
+    const used = new Set(Object.values(c).filter(v => v >= 0));
+    const colVals = j => body.map(r => r[j]).filter(v => v != null && v !== "");
+    if (c.date < 0) for (let j = 0; j < width; j++) { if (used.has(j)) continue; const v = colVals(j); if (v.length >= 3 && v.filter(x => parseDate(x)).length >= v.length * 0.6) { c.date = j; used.add(j); c._inf = (c._inf || []).concat("date"); break; } }
+    if (c.score < 0 && c.topar < 0) for (let j = 0; j < width; j++) { if (used.has(j)) continue; const v = colVals(j).map(numx).filter(x => x != null); if (v.length >= 3 && v.filter(x => Number.isInteger(x) && x >= 55 && x <= 100).length >= v.length * 0.8) { c.score = j; used.add(j); c._inf = (c._inf || []).concat("score"); break; } }
+    return c;
+  }
+  const STATK = ["putts", "gir", "fw", "scr", "birdies", "bogeys", "dbl", "onep", "threep", "pen", "sg_tot", "sg_putt", "topar", "par", "event", "course", "type"];
+  function parseRoundSheets(sheets, skip, colmap) {
+    if (colmap && colmap.kind === "rounds") {
+      const s = sheets.find(x => x.n === colmap.sheet); if (!s) return null;
+      const head = (s.rows[colmap.head] || []).map(norm), c = {};
+      Object.keys(RCOL).forEach(k => (c[k] = -1));
+      Object.entries(colmap.cols || {}).forEach(([k, v]) => { if (v != null && v >= 0) c[k] = v; });
+      return parseRoundAt(s, colmap.head, head, c);
+    }
+    let best = null;
     for (const s of sheets) {
       if (s === skip) continue;
-      for (let i = 0; i < Math.min(s.rows.length, 12); i++) {
+      for (let i = 0; i < Math.min(s.rows.length, 25); i++) {
         const head = (s.rows[i] || []).map(norm);
         if (head.some(x => x === "hoyo" || x === "hole")) break;
-        const c = {}; for (const [k, re] of Object.entries(RCOL)) c[k] = head.findIndex(x => re.test(x));
-        /* nombres menos habituales: «Start Date», «Fecha de la vuelta»… */
-        if (c.date < 0) c.date = head.findIndex(x => /\b(date|fecha)\b/.test(x) && !/(updat|actualiz|sync|birth|nacim)/.test(x));
-        if (c.birdies < 0 && c.under >= 0) c.birdies = c.under;
+        if (head.filter(Boolean).length < 2) continue;
+        const c = inferRoundCols(s.rows, i, roundColsOf(head));
         if (c.date < 0 || (c.score < 0 && c.topar < 0)) continue;
-        if (c.putts < 0 && c.fw < 0 && c.gir < 0 && c.birdies < 0) continue;
-        const body = s.rows.slice(i + 1).filter(r => r && parseDate(r[c.date]));
-        if (!body.length) continue;
+        /* junto a un hoyo a hoyo solo interesa una hoja que añada estadísticas */
+        if (skip && c.putts < 0 && c.fw < 0 && c.gir < 0 && c.birdies < 0) continue;
+        const R = parseRoundAt(s, i, head, c);
+        if (!R || R.rows.length < 2) continue;
+        /* se queda con la hoja que más datos trae por vuelta (no con la primera que encuentra) */
+        /* gana la fila de cabecera (y la hoja) con más columnas reconocidas por su nombre */
+        const sc = STATK.filter(k => c[k] >= 0).length * 100 - (c._inf || []).length * 50 + R.rows.length;
+        if (!best || sc > best.sc) best = { ...R, sc };
+      }
+    }
+    return best;
+  }
+  function parseRoundAt(s, i, head, c) {
+    {
+      {
+        const body = s.rows.slice(i + 1).filter(r => r && parseDate(r[c.date]) && (numx(r[c.score]) != null || numx(r[c.topar]) != null));
+        if (!body.length) return null;
         /* ¿recuento o porcentaje? cabecera con % o algún valor mayor que 18 */
         const isPct = k => c[k] >= 0 && (/%|pct|acc|accuracy/.test(head[c[k]]) || body.some(r => (numx(r[c[k]]) || 0) > 18));
         const pct = { gir: isPct("gir"), fw: isPct("fw") };
@@ -251,11 +303,64 @@
             gir: pct.gir ? null : g("gir"), girPct: pct.gir && g("gir") != null ? round(g("gir") * mul.gir, 2) : null, fw: pct.fw ? null : g("fw"), fwPct: pct.fw && g("fw") != null ? round(g("fw") * mul.fw, 2) : null,
             scr: scrV == null ? null : scrV > 1 ? scrV / 100 : scrV, sg, used: false };
         });
-        return { sheet: s, rows: out, cols: Object.keys(c).filter(k => c[k] >= 0), under: c.under >= 0 && c.birdies === c.under };
+        return { sheet: s, rows: out, cols: Object.keys(c).filter(k => k[0] !== "_" && c[k] >= 0), under: c.under >= 0 && c.birdies === c.under,
+          inferred: c._inf || [], colmap: { kind: "rounds", sheet: s.n, head: i, sig: sigOf(s, i), cols: Object.fromEntries(Object.entries(c).filter(([k, v]) => k[0] !== "_" && v >= 0)) } };
       }
     }
-    return null;
   }
+  /* firma de una estructura: nombre de la hoja + cabecera. Sirve para reconocer el mismo formato otra vez */
+  function sigOf(s, i) { return norm(s.n) + "|" + ((s.rows[i] || []).map(norm).filter(Boolean).join("¦")); }
+  function withMap(parsed, sheets, cm) { if (cm) parsed.colmap = { ...cm, manual: !!cm.manual }; parsed.inspect = inspectSheets(sheets); return parsed; }
+  /* hoyo a hoyo sin nombres reconocibles: hoyo = 1…18, par = 3-5, golpes = cerca del par (los putts quedan ~2 por debajo) */
+  function findHolesByContent(rows) {
+    let best = null;
+    for (let i = 0; i < Math.min(rows.length, 25); i++) {
+      const head = rows[i] || [];
+      if (head.filter(x => typeof x === "string" && x.trim()).length < 2) continue;
+      const body = rows.slice(i + 1, i + 400).filter(Boolean);
+      if (body.length < 9) continue;
+      const width = Math.max(0, ...body.map(r => r.length));
+      const ints = j => body.map(r => num(r[j]));
+      const ci = colIndex(head), inf = [];
+      const fit = (j, ok) => { const v = ints(j).filter(x => x != null); return v.length >= 9 && v.filter(ok).length >= v.length * 0.95 ? v : null; };
+      if (ci.par == null) for (let j = 0; j < width; j++) { const v = fit(j, x => Number.isInteger(x) && x >= 3 && x <= 5); if (v && new Set(v).size >= 2) { ci.par = j; inf.push("par"); break; } }
+      if (ci.hole == null) for (let j = 0; j < width; j++) { if (j === ci.par) continue; const v = fit(j, x => Number.isInteger(x) && x >= 1 && x <= 18); if (v && new Set(v).size >= 9) { ci.hole = j; inf.push("hole"); break; } }
+      if (ci.par == null || ci.hole == null) continue;
+      if (ci.score == null) {
+        let bj = -1, bd = 9;
+        for (let j = 0; j < width; j++) {
+          if (j === ci.par || j === ci.hole || Object.values(ci).includes(j) && j !== ci.score) continue;
+          const pairs = body.map(r => [num(r[j]), num(r[ci.par])]).filter(([a, b]) => a != null && b != null);
+          if (pairs.length < 9 || pairs.some(([a]) => !Number.isInteger(a) || a < 1 || a > 15)) continue;
+          const d = pairs.reduce((t, [a, b]) => t + a - b, 0) / pairs.length;
+          if (d >= -0.7 && d <= 3 && Math.abs(d - 0.8) < bd) { bd = Math.abs(d - 0.8); bj = j; }
+        }
+        if (bj < 0) continue;
+        ci.score = bj; inf.push("score");
+      }
+      const named = Object.keys(ci).length;
+      if (!best || named > best.named) best = { i, ci, inf, named };
+    }
+    return best;
+  }
+  /* lo que se enseña para elegir columnas a mano: cada hoja, su cabecera y unas filas de ejemplo */
+  function inspectSheets(sheets) {
+    return sheets.map(s => {
+      let hi = 0, bestN = -1;
+      for (let i = 0; i < Math.min(s.rows.length, 25); i++) {
+        const r = s.rows[i] || [], strs = r.filter(x => typeof x === "string" && x.trim() && x.length < 40).length, next = s.rows.slice(i + 1, i + 4).filter(x => x && x.some(v => typeof v === "number" || v instanceof Date)).length;
+        const sc = strs * 2 + next * 3;
+        if (strs >= 2 && sc > bestN) { bestN = sc; hi = i; }
+      }
+      const head = s.rows[hi] || [], body = s.rows.slice(hi + 1).filter(r => r && r.some(v => v != null && v !== ""));
+      const width = Math.max(head.length, ...body.slice(0, 30).map(r => r.length), 0);
+      const show = v => v == null ? "" : v instanceof Date ? iso(v) : typeof v === "number" ? String(round(v, 3)) : String(v).slice(0, 28);
+      const cols = Array.from({ length: Math.min(width, 40) }, (_, j) => ({ j, name: head[j] != null && String(head[j]).trim() ? String(head[j]).trim().slice(0, 40) : `Columna ${XLcol(j)}`, ex: body.slice(0, 40).map(r => show(r[j])).filter(Boolean).slice(0, 3) }));
+      const rc = inferRoundCols(s.rows, hi, roundColsOf(head.map(norm))), hc = findHolesByContent(s.rows);
+      return { n: s.n, head: hi, rows: body.length, cols, guess: { rounds: Object.fromEntries(Object.entries(rc).filter(([k, v]) => k[0] !== "_" && v >= 0)), holes: hc && hc.i === hi ? hc.ci : colIndex(head) } };
+    }).filter(x => x.rows >= 2 && x.cols.length >= 2);
+  }
+  const XLcol = j => (j >= 26 ? String.fromCharCode(64 + Math.floor(j / 26)) : "") + String.fromCharCode(65 + (j % 26));
   /* tablas «estadística / valor» de los resúmenes (se enseñan tal cual, no se recalculan) */
   function parseExtras(sheets, skip) {
     const out = [];
@@ -288,13 +393,27 @@
 
     /* 1. Detalle hoyo a hoyo: es la base de todo */
     let hs = null, hh = null;
+    /* columnas elegidas a mano (ahora o en un Excel anterior con la misma estructura) */
+    let cm = opts.colmap ? { ...opts.colmap, manual: true } : null;
+    if (cm) { const s0 = sheets.find(x => x.n === cm.sheet); if (!s0) throw new Error(`No existe la hoja «${cm.sheet}».`); cm.sig = sigOf(s0, cm.head); info.push("Columnas leídas como se indicaron a mano."); }
+    if (!cm) for (const k of opts.knownMaps || []) { const s = sheets.find(x => x.n === k.sheet); if (s && sigOf(s, k.head) === k.sig) { cm = { ...k, manual: true }; info.push(`Mismo formato que un Excel anterior: se leen las columnas como se indicaron entonces.`); break; } }
+    if (cm && cm.kind === "rounds") return withMap(parseRoundsOnly(sheets, fileName, opts, warnings, info, cm), sheets, cm);
+    if (cm && cm.kind === "holes") {
+      hs = sheets.find(x => x.n === cm.sheet);
+      if (hs) { const ci = colIndex(hs.rows[cm.head] || []); ["hole", "par", "score", "date", "event", "course", "round", "type", "putts", "gir", "fw", "pen"].forEach(k => delete ci[k]); Object.entries(cm.cols || {}).forEach(([k, v]) => { if (v != null && v >= 0) ci[k] = v; else delete ci[k]; }); hh = { i: cm.head, ci }; }
+    }
     const pref = sheets.slice().sort((a, b) => (/(hole|hoyo)/.test(norm(b.n)) ? 1 : 0) - (/(hole|hoyo)/.test(norm(a.n)) ? 1 : 0));
-    for (const s of pref) {
-      const h = findHeader(s.rows, ["hole", "par", "score"]);
+    if (!hs) for (const s of pref) {
+      const h = findHeader(s.rows, ["hole", "par", "score"]) || findHolesByContent(s.rows);
       if (h) { hs = s; hh = h; break; }
     }
-    if (!hs) return parseRoundsOnly(sheets, fileName, opts, warnings, info);
+    if (!hs) {
+      try { return withMap(parseRoundsOnly(sheets, fileName, opts, warnings, info, null), sheets, null); }
+      catch (e) { const err = new Error(e.message); err.code = "NEEDS_MAP"; err.inspect = inspectSheets(sheets); throw err; }
+    }
+    if (hh.inf && hh.inf.length) info.push(`Columnas reconocidas por su contenido en «${hs.n}»: ${hh.inf.map(k => ({ hole: "hoyo", par: "par", score: "golpes" })[k]).join(", ")}.`);
     info.push(`Detalle hoyo a hoyo leído de la pestaña «${hs.n}».`);
+    const usedMap = cm && cm.kind === "holes" ? cm : { kind: "holes", sheet: hs.n, head: hh.i, sig: sigOf(hs, hh.i), cols: Object.fromEntries(Object.entries(hh.ci).filter(([, v]) => v != null)) };
     const ci = hh.ci;
     const cell = (r, k) => ci[k] == null ? null : r[ci[k]];
     const holes = [];
@@ -367,7 +486,7 @@
     }
 
     /* 3b. Estadísticas por vuelta (calles, putts, 1-putts, 3-putts, penalidades…) cuando no vienen hoyo a hoyo */
-    const RS = parseRoundSheets(sheets, hs);
+    const RS = parseRoundSheets(sheets, hs, null);
     const agg = RS ? RS.rows : [];
     if (agg.length) info.push(`Datos por vuelta (${RS.cols.filter(k => !["date", "course", "event", "type"].includes(k)).join(", ")}) leídos de «${RS.sheet.n}» (${agg.length} vueltas).`);
 
@@ -486,7 +605,7 @@
     const allText = (title || "") + " " + sheets.map(s => s.rows.slice(0, 40).flat().filter(x => typeof x === "string").join(" ")).join(" ");
     const source = /circles/i.test(allText) || sgAny ? "Circles" : /gameforge/i.test(allText) ? "GameForge" : /arccos/i.test(allText) ? "Arccos" : /upgame/i.test(allText) ? "Upgame" : /shot ?scope/i.test(allText) ? "Shot Scope" : codes ? "Libro de estadísticas" : "Excel";
     const extras = parseExtras(sheets, [hs, RS && RS.sheet].filter(Boolean));
-    return { source, title, fileName, rounds: out, warnings, info, summaryVals, extras, sgRef: sgRefOf(source, allText), sheets: sheets.map(s => s.n) };
+    return { source, title, fileName, rounds: out, warnings, info, summaryVals, extras, sgRef: sgRefOf(source, allText), sheets: sheets.map(s => s.n), colmap: usedMap, inspect: inspectSheets(sheets) };
   }
   const sgRefOf = (source, txt) => source === "Circles" ? "la referencia «Female Pro Ready» de Circles" : /sg benchmark:?\s*lpga|lpga benchmark/i.test(txt) ? "la LPGA (referencia de su perfil en " + source + ")" : "la referencia de " + source;
   /* recuentos de una fila «por vuelta» (los porcentajes se pasan a recuentos cuando el número de hoyos lo permite) */
@@ -503,10 +622,11 @@
   }
 
   /* Excel sin hoyo a hoyo: cada vuelta con sus totales (score, putts, birdies, % de greenes, calles, scrambling, SG) */
-  function parseRoundsOnly(sheets, fileName, opts, warnings, info) {
-    const RS = parseRoundSheets(sheets, null);
+  function parseRoundsOnly(sheets, fileName, opts, warnings, info, cm) {
+    const RS = parseRoundSheets(sheets, null, cm);
     if (!RS || !RS.rows.length) throw new Error("No encuentro ni el detalle hoyo a hoyo (columnas Hoyo, Par y Golpes) ni una hoja con los datos de cada vuelta (fecha y score). Sin uno de los dos no se puede hacer el informe.");
     info.push(`El Excel no trae hoyo a hoyo: se usan los datos de cada vuelta de «${RS.sheet.n}» (${RS.rows.length} vueltas: ${RS.cols.filter(k => !["date", "course", "event", "type"].includes(k)).join(", ")}).`);
+    if (RS.inferred.length) info.push(`Columnas reconocidas por su contenido: ${RS.inferred.map(k => ({ date: "fecha", score: "score" })[k]).join(", ")}.`);
     const out = [];
     let inconsistent = 0, assumed = 0;
     if (RS.under) info.push("«Holes under par» del Excel se cuenta como birdies o mejor (el Excel no separa birdies de eagles).");
@@ -534,7 +654,7 @@
         else if (ex !== 0) inconsistent++;
       }
       out.push({ id: `${a.date}|${norm(a.course || a.event || "")}|${a.tp}|${a.score}`, date: a.date, approxDate: false, event: a.event, course: a.course, rnd: a.rnd, xrnd: a.rnd, type, tAss,
-        score: a.score, par: a.par, tp: a.tp != null ? a.tp : a.score - a.par, complete: nh === 18, roundOnly: true, nHoles: nh, sg: a.sg && a.sg.tot != null ? a.sg : null, holes: [], agg: ag });
+        score: a.score, par: a.par, tp: a.tp != null ? a.tp : a.par != null && a.score != null ? a.score - a.par : null, complete: nh === 18, roundOnly: true, nHoles: nh, sg: a.sg && a.sg.tot != null ? a.sg : null, holes: [], agg: ag });
     });
     out.sort((x, y) => (x.date || "").localeCompare(y.date || "") || (x.xrnd || 0) - (y.xrnd || 0));
     /* las vueltas de un mismo torneo van juntas aunque haya días entre medias */
@@ -544,7 +664,7 @@
     const cal = (opts.calendar || []).filter(e => e.a);
     const MESA = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
     const fd = d => `${+d.slice(8)} ${MESA[+d.slice(5, 7) - 1]}`;
-    let grp = [], named = 0, redated = 0;
+    let grp = [], named = 0, redated = 0, parCal = 0;
     const STOP = new Set(["invitational", "collegiate", "classic", "open", "women", "womens", "golf", "club", "championship", "championships", "fall", "spring", "intercollegiate", "tournament", "torneo", "the", "and", "university", "college", "cup", "trophy", "memorial", "country"]);
     const toks = t => new Set(norm(t).replace(/[^a-z0-9 ]/g, " ").split(" ").filter(w => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w)));
     const dGap = (x, y) => Math.abs(new Date(x) - new Date(y)) / 86400000;
@@ -562,6 +682,8 @@
       if (hit) named++;
       const shared = grp.length > 1 && grp.every(r => r.date === a);
       grp.forEach((r, i) => {
+        /* sin par en el Excel: el del torneo del calendario, que es real */
+        if (r.tp == null && r.par == null && hit && hit.par) { r.par = hit.par; r.tp = r.score - r.par; parCal++; }
         r.event = label; r.rnd = grp.length > 1 ? (r.xrnd || i + 1) : null;
         /* fechas: si el Excel pone la misma fecha a todas las vueltas o cae fuera del torneo, se usan las del calendario */
         if (hit && r.date && (shared || r.date < hit.a || r.date > (hit.b || hit.a))) { const nd = addDays(hit.a, (r.rnd || 1) - 1); r.date = hit.b && nd > hit.b ? hit.b : nd; r.approxDate = true; redated++; }
@@ -574,6 +696,13 @@
     flush();
     out.sort((x, y) => (x.date || "").localeCompare(y.date || "") || (x.rnd || 0) - (y.rnd || 0));
     if (named) info.push(`${named} torneo${named > 1 ? "s" : ""} con el nombre del calendario de la web; el resto, como los nombra el Excel.`);
+    if (parCal) info.push(`${parCal} vuelta${parCal > 1 ? "s" : ""} sin par en el Excel: se usa el par del torneo según el calendario de la web.`);
+    const noPar = out.filter(r => r.tp == null && r.score != null);
+    if (noPar.length) {
+      const pd = +((cm && cm.parDefault) || opts.parDefault || 72);
+      noPar.forEach(r => { r.par = pd; r.tp = r.score - pd; r.parAssumed = true; });
+      warnings.push(`El Excel no trae el par en ${noPar.length} vuelta${noPar.length > 1 ? "s" : ""}: se ha tomado par ${pd}. Si el campo tiene otro par, cámbialo en «Corregir columnas».`);
+    }
     if (redated) info.push(`${redated} vuelta${redated > 1 ? "s" : ""} con la fecha del calendario del torneo: en el Excel todas las vueltas de un torneo tenían la misma fecha o caían fuera de los días del torneo.`);
     warnings.push("Este Excel no trae hoyo a hoyo: no hay medias por par 3, 4 y 5 por vuelta, rachas ni datos con/sin green. Lo que sí trae el resumen del Excel aparece tal cual en «Otros datos del Excel».");
     if (assumed) warnings.push(`El Excel no dice el tipo en ${assumed} vuelta${assumed > 1 ? "s" : ""}: se cuentan como torneo.`);
@@ -590,7 +719,7 @@
     const allText = (title || "") + " " + sheets.map(s => s.rows.slice(0, 40).flat().filter(x => typeof x === "string").join(" ")).join(" ");
     const source = /decade/i.test(allText) ? "DECADE" : /circles/i.test(allText) ? "Circles" : /gameforge/i.test(allText) ? "GameForge" : /arccos/i.test(allText) ? "Arccos" : /upgame/i.test(allText) ? "Upgame" : /shot ?scope/i.test(allText) ? "Shot Scope" : "Excel";
     const extras = parseExtras(sheets, [RS.sheet]);
-    return { source, title, fileName, rounds: out, warnings, info, summaryVals, extras, sgRef: sgRefOf(source, allText), roundsOnly: true, sheets: sheets.map(s => s.n) };
+    return { source, title, fileName, rounds: out, warnings, info, summaryVals, extras, sgRef: sgRefOf(source, allText), roundsOnly: true, sheets: sheets.map(s => s.n), colmap: cm || RS.colmap };
   }
 
   /* ---------- estadísticas ---------- */
@@ -957,5 +1086,5 @@
 
   const basisFor = rounds => rounds.some(r => r.complete && r.type === "Torneo") ? "torneo" : "todas";
 
-  G.GolfEngine = { PARSER: 4, ftp, LPGA, METRICS, COMMON, SMALL_N, parseWorkbook, compute, analysis, checkSummary, lpgaZ, mergeRounds, basisFor, norm, f, fs, round, parseDate };
+  G.GolfEngine = { PARSER: 5, inspectWorkbook: (XLSX, wb) => inspectSheets(wb.SheetNames.map(n => ({ n, rows: sheetRows(XLSX, wb.Sheets[n]) }))), ftp, LPGA, METRICS, COMMON, SMALL_N, parseWorkbook, compute, analysis, checkSummary, lpgaZ, mergeRounds, basisFor, norm, f, fs, round, parseDate };
 })(typeof window !== "undefined" ? window : globalThis);
