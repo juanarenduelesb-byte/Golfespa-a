@@ -35,13 +35,16 @@ jobs:
       - name: Validar
         run: node pipeline/validar.mjs
 
+      - name: Lista de jugadoras del área privada
+        run: node pipeline/jugadoras.mjs
+
       - name: Guardar (Cloudflare publica solo al ver el cambio)
         run: |
           if [ "${{ steps.leer.outputs.cambios }}" != "1" ] && [ "${{ steps.leer.outputs.nuevo_dia }}" != "1" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
             echo "Sin novedades y la fecha ya es la de hoy: no se guarda nada"; exit 0; fi
           git config user.name "actualizador"
           git config user.email "actions@users.noreply.github.com"
-          git add site/auto.js pipeline/estado.json
+          git add site/auto.js pipeline/estado.json site/privado/jugadoras.js
           git diff --cached --quiet && { echo "Nada que guardar"; exit 0; }
           git commit -m "Resultados $(TZ=Europe/Madrid date '+%d/%m %H:%M')"
           # Si alguien ha guardado otro cambio mientras tanto, se coloca encima y se reintenta.

@@ -1,0 +1,10 @@
+# Configuración de Cloudflare Pages (la usa el despliegue automático desde GitHub).
+name = "golf-espanolas"
+pages_build_output_dir = "site"
+compatibility_date = "2026-11-01"
+
+# Base de datos privada del área de informes (D1). Solo la usan las funciones de /api.
+[[d1_databases]]
+binding = "DB"
+database_name = "golf-privado"
+database_id = "fb49c338-733b-479f-aad8-64132ca37868"
