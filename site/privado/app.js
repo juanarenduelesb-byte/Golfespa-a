@@ -317,7 +317,7 @@
       <section class="card glass">${ctl}
         <div class="muted" style="margin-top:12px;font-size:12.5px">Datos de <b>${basis === "torneo" ? "solo vueltas de torneo" : basis === "practica" ? "solo " + nonT(merged).toLowerCase() : "todas las vueltas"}</b>: ${n} vuelta${n === 1 ? "" : "s"} de 18 hoyos${m.extraN ? ` y ${m.extraN} más (de 9 hoyos o solo con totales) que cuentan en greenes, calles, scrambling y putts` : ""}.${basis === "todas" ? " Es lo que resume su Excel." : ""}${basis === "practica" && nonT(merged) === "Clasificación" ? " Son las vueltas de clasificación interna de su universidad (qualifying), las que deciden quién juega el siguiente torneo. No son de torneo." : ""}</div>
         <div class="kpis" style="margin-top:10px">
-          ${kpi("Vueltas", "n", `${n}`, `${m.events.length} torneo${m.events.length > 1 ? "s" : ""} · ${dRange(m.dateFrom, m.dateTo)}`)}
+          ${kpi("Vueltas", "n", `${n}`, `${(() => { const nT = new Set(m.list.filter(r => r.type === "Torneo").map(r => r.event)).size, nS = new Set(m.list.filter(r => r.type !== "Torneo").map(r => r.event)).size; return [nT ? `${nT} torneo${nT > 1 ? "s" : ""}` : "", nS ? `${nS} sesi${nS > 1 ? "ones" : "ón"} de ${nonT(merged).toLowerCase()}` : ""].filter(Boolean).join(" + "); })()} · ${dRange(m.dateFrom, m.dateTo)}`)}
           ${kpi("Media sobre el par", "tp", fs(m.tp, 2), `${f(m.score, 1)} golpes · últimas 5: ${fs(mR.tp, 1)}`, n >= 6 ? m.tp : null)}
           ${kpi("Mejor vuelta", "", m.best.score, `${ftp(m.best.tp)} · ${esc(m.best.event)}`)}
           ${kpi("Regularidad", "", m.sd == null ? "—" : "σ " + f(m.sd, 1), m.sd == null ? "" : m.sd >= 3.5 ? "irregular" : m.sd <= 2 ? "muy regular" : "normal")}
