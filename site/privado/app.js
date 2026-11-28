@@ -114,7 +114,7 @@
   function shell(active, inner) {
     const sel = active === "sel" || active === "comb" || active === "pair";
     const m = sel ? st.selPool || st.mode : st.mode;
-    const sub = active === "dash" ? "/dash" : sel ? "/" + active : "";
+    const sub = active === "dash" ? "/dash" : active === "inf" ? "/informe" : sel ? "/" + active : "";
     return `
       <header class="top glass noprint">
         <div class="brand"><b>Área privada</b><span>Españolas · Golf femenino</span></div>
@@ -127,6 +127,7 @@
           <button data-go="#/${m === "all" ? "ncaa" : m}" aria-pressed="${active === "list"}">Jugadoras</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/dash" aria-pressed="${active === "dash"}">Dashboard</button>
           <button data-go="#/${m}/sel" aria-pressed="${sel}">Selección</button>
+          <button data-go="#/${m === "all" ? "ncaa" : m}/informe" aria-pressed="${active === "inf"}">Informe</button>
         </div>
         <div class="right">
           <a class="btn sm" href="/">Web pública</a>
@@ -903,6 +904,13 @@
   /* ---------- selección de equipos (team.js) ---------- */
   const SEL = window.SelPages ? window.SelPages({ E, J, esc, f, fs, dShort, KPI, st, avatar, toast, first, groupOf }) : null;
 
+  /* ---------- informe mensual: es el mismo de la web pública (mismos datos, se actualiza solo) y solo se ve aquí ---------- */
+  function renderInforme() {
+    document.title = `Área privada · Informe ${MODES[st.mode].t}`;
+    $app.innerHTML = shell("inf", `<iframe class="infr" src="/?embed=informe&mode=${st.mode}" title="Informe mensual ${esc(MODES[st.mode].t)}"></iframe>`);
+    bindShell();
+  }
+
   /* ---------- rutas ---------- */
   async function route(force) {
     const h = location.hash || "#/ncaa";
@@ -921,6 +929,7 @@
     if (sub === "p" && id) { if (!st.pd || st.pd.pid !== id) st.pd = { pid: id, basis: null, range: "all" }; return renderPlayer(id, h.split("/")[4]); }
     if (sub === "r" && id) return renderReport(id);
     if (sub === "dash") return renderDash();
+    if (sub === "informe") return renderInforme();
     if (selPage && SEL) { document.title = `Área privada · Selección`; return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
     return renderList();
   }

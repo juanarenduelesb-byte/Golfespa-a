@@ -279,3 +279,6 @@ table.heatmap td{border-bottom:2px solid transparent}
 }
 @media (max-width:640px){.wrap{padding:12px 12px 50px}.top{padding:10px 12px}.card{padding:16px}.kpi .v{font-size:22px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.infr{display:block;width:100%;height:calc(100vh - 150px);min-height:620px;border:0;background:transparent;color-scheme:normal}
+@media (max-width:760px){.infr{height:calc(100vh - 200px)}}

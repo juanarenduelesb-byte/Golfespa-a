@@ -327,6 +327,9 @@ tr.clk.open .exp-arrow{transform:translateY(-50%) rotate(90deg)}
 .mode-menu button:hover{background:var(--line)}
 .mode-menu button[aria-checked="true"]{color:var(--accent)}
 .mode-menu small{display:block;font-weight:500;font-size:11.5px;color:var(--fg3)}
+.embed .side,.embed .field,.embed footer{display:none!important}
+.embed body{background:transparent}
+.embed .app{grid-template-columns:minmax(0,1fr);max-width:none;padding:0 0 24px}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .esclusa-light{display:none}:root:not([data-theme="light"]) .esclusa-dark{display:inline}}
 :root[data-theme="dark"] .esclusa-light{display:none}
 :root[data-theme="dark"] .esclusa-dark{display:inline}
@@ -635,6 +638,9 @@ const catOf=by=>{if(!by)return "Por confirmar";const a=new Date().getFullYear()-
    }}}
 })();
 let MODE="ncaa";try{const m=localStorage.getItem("esp-mode");if(MODES[m])MODE=m;}catch(e){}
+/* El informe mensual solo se ve dentro del área privada (/privado/#/…/informe), que carga esta página con ?embed=informe */
+const EMBED=(()=>{try{return new URLSearchParams(location.search).get("embed")==="informe";}catch(e){return false;}})();
+if(EMBED){try{const em=new URLSearchParams(location.search).get("mode");if(MODES[em])MODE=em;}catch(e){}document.documentElement.classList.add("embed");}
 ({U,S,P,PAR,WH}=DATA[MODE]);
 const SRC_GENERAL = [["Clippd Scoreboard (NCAA D-I femenino)","https://scoreboard.clippd.com/results/upcoming?gender=Women&division=NCAA+Division+I"]];
 
@@ -694,7 +700,7 @@ const inSeason=(e,y)=>{const z=NSEASONS[y];return !z||e.id===z.isp||(e.a>=z.from
 let RSEA=(()=>{const t=new Date().toISOString().slice(0,10);const k=Object.keys(NSEASONS).find(y=>t>=NSEASONS[y].from&&t<=NSEASONS[y].to);return k?+k:Math.max(...Object.keys(NSEASONS).map(Number));})(); /* abre en la temporada en curso */
 let cur=null, tab="resumen", view="overview", calMonth=null, repMonth=null, rankKey="avg", rankAsc=true, playersCollapsed=false, favFilter=false;
 const favs=new Set();
-function loadState(){cur=P[0]?P[0].id:null;tab="resumen";view="overview";calMonth=null;repMonth=null;favFilter=false;favs.clear();try{const s=localStorage.getItem(MODES[MODE].k);if(s){const o=JSON.parse(s);if(P.some(p=>p.id===o.cur))cur=o.cur;if(o.tab)tab=o.tab;if(["live","overview","calendar","report","ranking","player"].includes(o.view))view=o.view;if(typeof o.calMonth==="number")calMonth=o.calMonth;if(typeof o.repMonth==="number")repMonth=o.repMonth;if(Array.isArray(o.favs)&&o.favs.length>0){o.favs.forEach(id=>favs.add(id));if(o.favFilter)favFilter=true;}}}catch(e){}}
+function loadState(){cur=P[0]?P[0].id:null;tab="resumen";view="overview";calMonth=null;repMonth=null;favFilter=false;favs.clear();try{const s=localStorage.getItem(MODES[MODE].k);if(s){const o=JSON.parse(s);if(P.some(p=>p.id===o.cur))cur=o.cur;if(o.tab)tab=o.tab;if(["live","overview","calendar","report","ranking","player"].includes(o.view))view=o.view;if(typeof o.calMonth==="number")calMonth=o.calMonth;if(typeof o.repMonth==="number")repMonth=o.repMonth;if(Array.isArray(o.favs)&&o.favs.length>0){o.favs.forEach(id=>favs.add(id));if(o.favFilter)favFilter=true;}}}catch(e){}if(EMBED)view="report";else if(view==="report")view="overview";}
 loadState();
 const save=()=>{try{localStorage.setItem(MODES[MODE].k,JSON.stringify({cur,tab,view,calMonth,repMonth,playersCollapsed,favs:[...favs],favFilter}));}catch(e){}};
 const hoy=`${today.getDate()} ${MES[today.getMonth()]}`;
@@ -702,7 +708,7 @@ const hoy=`${today.getDate()} ${MES[today.getMonth()]}`;
 /* ---------- SIDEBAR ---------- */
 const listEl=document.getElementById("list"), navEl=document.getElementById("nav"), q=document.getElementById("q");
 const ICON={grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>',live:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>',bars:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V10M12 21V4M19 21V14"/></svg>',doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20z"/><path d="M14 2.5V7h4M9 13h6M9 17h6"/></svg>'};
-const NAVV=[["live","En vivo","Marcadores en directo",ICON.live],["overview","Panel general","Resumen general",ICON.grid],["calendar","Calendario","Torneos por fecha",ICON.cal],["report","Informe","Resumen mensual",ICON.doc],["ranking","Clasificación","Ranking interno",ICON.bars]];
+const NAVV=[["live","En vivo","Marcadores en directo",ICON.live],["overview","Panel general","Resumen general",ICON.grid],["calendar","Calendario","Torneos por fecha",ICON.cal],["report","Informe","Resumen mensual",ICON.doc],["ranking","Clasificación","Ranking interno",ICON.bars]].filter(x=>EMBED||x[0]!=="report");
 function renderNav(){
   navEl.replaceChildren(...NAVV.map(([k,t,s,ic])=>{
     const icn=h("span",{class:"ic"});icn.innerHTML=ic;
@@ -738,7 +744,7 @@ document.getElementById("favBarSlot").append(favBar);
 
 /* ---------- MAIN ---------- */
 const main=document.getElementById("main");
-function jump(id){cur=id;view="player";tab="resumen";save();renderList();renderMain();document.getElementById("main").scrollIntoView({block:"start",behavior:"smooth"});}
+function jump(id){if(EMBED){try{window.top.location.hash="#/"+MODE+"/p/"+id;}catch(e){}return;}cur=id;view="player";tab="resumen";save();renderList();renderMain();document.getElementById("main").scrollIntoView({block:"start",behavior:"smooth"});}
 function loadScript(src){return new Promise((ok,ko)=>{if(window.html2pdf)return ok();const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>ko(new Error("No se pudo cargar el generador de PDF"));document.head.append(sc);});}
 async function makePdf(htm,fn){
   await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js");
@@ -840,10 +846,10 @@ function globalHeader(title,sub){
   return h("section",{class:"hero glass"},
     h("div",{class:"who",style:"align-items:flex-start"},h("div",{style:"min-width:0"},h("h2",{text:title}),h("div",{class:"meta",text:sub}))),
     h("div",{class:"chips"},(isNac()?h("button",{class:"chip acc",style:"cursor:pointer",title:"Cambiar de temporada",onclick:()=>{RSEA=RSEA===2026?2027:2026;renderMain();}},"Temporada "+RSEA+" ⇄"):chip("Temporada "+MODES[MODE].sea,"acc")),chip(`${P.length} jugadoras · ${new Set(P.map(p=>p.u)).size} ${MODES[MODE].org}`),
-      chip("Actualizado: "+UPD),!!P.length&&h("button",{class:"chip info btn-pdf",style:"cursor:pointer;gap:6px",onclick:descargarInforme},h("span",{text:"⤓",style:"font-size:14px"}),h("span",{text:"Descargar PDF"}))));
+      chip("Actualizado: "+UPD),!!P.length&&EMBED&&h("button",{class:"chip info btn-pdf",style:"cursor:pointer;gap:6px",onclick:descargarInforme},h("span",{text:"⤓",style:"font-size:14px"}),h("span",{text:"Descargar PDF"}))));
 }
 function renderEmpty(){
-  main.replaceChildren(globalHeader(MODES[MODE].t,MODES[MODE].d),h("section",{class:"card glass fade"},h("h3",{},"Sección en preparación"),h("p",{class:"empty",text:"Todavía no hay jugadoras ni torneos cargados en esta vista. En cuanto se añadan, aparecerán aquí el panel general, el calendario, el informe, la clasificación y los resultados en vivo."})));
+  main.replaceChildren(globalHeader(MODES[MODE].t,MODES[MODE].d),h("section",{class:"card glass fade"},h("h3",{},"Sección en preparación"),h("p",{class:"empty",text:"Todavía no hay jugadoras ni torneos cargados en esta vista. En cuanto se añadan, aparecerán aquí el panel general, el calendario, la clasificación y los resultados en vivo."})));
 }
 const modeBtn=document.getElementById("modeBtn"),modeMenu=document.getElementById("modeMenu");
 function renderBrand(){
@@ -1590,7 +1596,11 @@ function renderReport(){
 }
 
 try{renderList();}catch(e){console.error("init renderList",e);}
-try{renderMain();}catch(e){console.error("init renderMain",e);}
+if(EMBED){
+  /* solo con sesión del área privada */
+  fetch("/api/me",{credentials:"same-origin",cache:"no-store"}).then(r=>{if(!r.ok)throw 0;try{renderMain();}catch(e){console.error("init renderMain",e);}})
+    .catch(()=>{main.replaceChildren(h("section",{class:"card glass"},h("h3",{},"Informe mensual"),h("p",{class:"empty",text:"Solo está disponible en el área privada."})));});
+}else{try{renderMain();}catch(e){console.error("init renderMain",e);}}
 </script>
 
 <footer style="margin-top:40px;padding:18px 0 14px;border-top:1px solid var(--fg3);text-align:center;display:flex;align-items:center;justify-content:center;opacity:.55">
