@@ -239,11 +239,12 @@
     }
     let trTxt = "", trCls = "";
     if (reg && n >= 8) {
-      const per10 = reg.slope * 10, hd = m1 && m2 ? m2.tp - m1.tp : 0;
-      const agree = Math.sign(per10) === Math.sign(hd) || Math.abs(hd) < 0.3;
-      if (!agree) trTxt = `<b>Sin tendencia clara:</b> la recta de todas las vueltas y la comparación entre mitades apuntan en direcciones distintas; hay vueltas sueltas muy buenas o muy malas que pesan mucho.`;
-      else if (Math.abs(per10) >= 1 && reg.r2 >= 0.1) { trCls = per10 < 0 ? "good" : "bad"; trTxt = `<b>${per10 < 0 ? "Mejorando" : "Empeorando"} de forma clara:</b> ${f(Math.abs(per10), 1)} golpes ${per10 < 0 ? "menos" : "más"} cada 10 vueltas (la tendencia explica el ${f(100 * reg.r2, 0)} % de la variación).`; }
-      else if (Math.abs(per10) >= 0.5) trTxt = `<b>Ligera ${per10 < 0 ? "mejora" : "pérdida"}:</b> ${f(Math.abs(per10), 1)} golpes cada 10 vueltas, pero con tanta variación entre vueltas no es concluyente.`;
+      const tot = reg.slope * (n - 1), hd = m1 && m2 ? m2.tp - m1.tp : 0;
+      const agree = Math.sign(tot) === Math.sign(hd) || Math.abs(hd) < 0.3;
+      const dir = tot < 0 ? "mejora" : "empeora";
+      if (!agree) trTxt = `<b>Sin tendencia clara:</b> la línea de todas las vueltas y la comparación entre mitades apuntan en direcciones distintas; hay vueltas sueltas muy buenas o muy malas que pesan mucho.`;
+      else if (Math.abs(tot) >= 1.5 && reg.r2 >= 0.15 && n >= 10) { trCls = tot < 0 ? "good" : "bad"; trTxt = `<b>${tot < 0 ? "Mejorando" : "Empeorando"} de forma clara:</b> según la línea de tendencia, ${dir} ${f(Math.abs(tot), 1)} golpes por vuelta entre el principio y el final del periodo (la tendencia explica el ${f(100 * reg.r2, 0)} % de la variación).`; }
+      else if (Math.abs(tot) >= 1) { trCls = n >= 8 && reg.r2 >= 0.15 ? (tot < 0 ? "good" : "bad") : ""; trTxt = `<b>${tot < 0 ? "Parece que mejora" : "Parece que empeora"}:</b> la línea de tendencia ${dir} ${f(Math.abs(tot), 1)} golpes por vuelta a lo largo del periodo, pero ${n < 10 ? `con ${n} vueltas` : "con tanta variación entre vueltas"} todavía no es concluyente.`; }
       else trTxt = `<b>Sin tendencia:</b> su nivel se mantiene a lo largo del periodo.`;
     } else trTxt = `Hacen falta al menos 8 vueltas para medir la tendencia.`;
     const kpi = (l, k, v, sub, ref) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${v}</div><div class="s">${sub}${ref != null ? " " + delta(k, mR[k], ref) : ""}</div></div>`;
