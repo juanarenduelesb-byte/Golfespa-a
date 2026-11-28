@@ -281,9 +281,12 @@
     use.forEach(r => r.holes.forEach(h => {
       const t = h.par, d = h.sc - h.par; if (!PT.includes(t)) return;
       c.d[t][Math.max(-2, Math.min(3, d)) + 2]++;
-      if (t > 3 && h.fw != null) { c.fw[1]++; if (h.fw) c.fw[0]++; }
+      /* calle: la anotada; si la app solo dice desde dónde se pegó al green (GameForge), en par 4 eso es la salida */
+      const fwv = h.fw != null ? h.fw : t === 4 && h.lie ? h.lie === "fairway" : null;
+      const from = h.fw != null ? h.fw : h.lie ? h.lie === "fairway" : null;
+      if (t > 3 && fwv != null) { c.fw[1]++; if (fwv) c.fw[0]++; }
       if (h.gir != null) {
-        const k = t === 3 ? "3" : h.fw === true ? t + "f" : h.fw === false ? t + "m" : null;
+        const k = t === 3 ? "3" : from === true ? t + "f" : from === false ? t + "m" : null;
         if (k) { c.g[k][1]++; if (h.gir) c.g[k][0]++; }
         const e = h.gir ? c.eG[t] : c.eM[t]; e[0] += d; e[1]++;
       }

@@ -97,6 +97,33 @@
   const pct = (a, b) => b ? (100 * a) / b : null;
   const round = (v, d = 2) => v == null || !isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d;
   const isErr = v => typeof v === "string" && /^#(error|ref|value|div\/0|n\/a|name|num|null)/i.test(v.trim());
+  /* textos de las apps de estadísticas → datos */
+  function girFromText(v) {
+    if (v == null || v === "") return null;
+    const t = norm(v);
+    if (/(miss|fall|fuera|no green|sin green|no gir|corto|largo|short|long)/.test(t)) return false;
+    if (/(in position|effective|blackjack|out of position|^op$|^ip$|^eg$|^bjk$|green|gir|hit|en green|dentro)/.test(t)) return true;
+    return yesno(v);
+  }
+  function fwFromText(v) {
+    const y = yesno(v); if (y != null) return y;
+    if (v == null || v === "") return null;
+    const t = norm(v);
+    if (/^(fairway|calle|fw|hit|centro|center)/.test(t)) return true;
+    if (/(rough|bunker|arena|left|right|izq|der|miss|fuera|agua|water|ob|native|arbol|tree|penal)/.test(t)) return false;
+    return null;
+  }
+  function lieFromText(v) {
+    if (v == null || v === "") return null;
+    const t = norm(v);
+    return /(fairway|calle)/.test(t) ? "fairway" : /(rough|semi)/.test(t) ? "rough" : /(bunker|arena|sand)/.test(t) ? "bunker" : /(tee|salida)/.test(t) ? "tee" : "other";
+  }
+  /* bandas de distancia al hoyo con green en regulación (GameForge): BJK < 8 pies, IP 8-20, EG 20-40, OP > 40 */
+  function bandFromText(v) {
+    if (v == null || v === "") return null;
+    const t = norm(v);
+    return /blackjack|^bjk$/.test(t) ? "bjk" : /in position|^ip$/.test(t) ? "ip" : /effective|^eg$/.test(t) ? "eg" : /out of position|^op$/.test(t) ? "op" : null;
+  }
 
   /* ---------- lectura del Excel ---------- */
   const ALIAS = {
@@ -117,7 +144,11 @@
     const h = head.map(norm), map = {};
     const find = (key, pred) => { if (map[key] != null) return; const i = h.findIndex(pred); if (i >= 0) map[key] = i; };
     for (const [k, al] of Object.entries(ALIAS)) find(k, x => al.includes(x));
-    find("fw", x => /^(calle|calles|fairway|fir|fw)\b/.test(x));
+    find("fw", x => /^(calle|calles|fairway|fairways|fir|fw|calle acertada|fairway hit)\b/.test(x));
+    /* resultado del golpe al green en texto (GameForge y similares): «Green missed», «In Position», «Effective Green»… */
+    find("land", x => /(aterrizaje|landing|resultado (del )?(approach|aproximacion|golpe al green)|approach result|green result|resultado green)/.test(x));
+    /* desde dónde se pega al green: Fairway, Rough, Bunker… */
+    find("lie", x => /^(desde|from|lie|approach from|posicion|posicion de la bola|situacion)$/.test(x));
     find("prox", x => /aprox/.test(x) && /(pies|ft|feet|metros|m\))/.test(x) || /^proximity/.test(x));
     find("c_tee", x => /^codigo salida/.test(x));
     find("c_app", x => /^codigo 2/.test(x) && !/putt/.test(x));
@@ -141,7 +172,7 @@
     return null;
   }
 
-  function parseWorkbook(XLSX, wb, fileName) {
+  function parseWorkbook(XLSX, wb, fileName, opts = {}) {
     const warnings = [], info = [];
     const sheets = wb.SheetNames.map(n => ({ n, rows: sheetRows(XLSX, wb.Sheets[n]) }));
     const byName = re => sheets.find(s => re.test(norm(s.n)));
@@ -169,7 +200,8 @@
       holes.push({
         rowDate: cell(r, "date"), type: cell(r, "type"), event: cell(r, "event") || cell(r, "course"), rnd: num(cell(r, "round")),
         h: hole, par, sc,
-        gir: yesno(cell(r, "gir")), fw: par === 3 ? null : yesno(cell(r, "fw")),
+        gir: yesno(cell(r, "gir")) ?? girFromText(cell(r, "land")), fw: par === 3 ? null : fwFromText(cell(r, "fw")),
+        lie: lieFromText(cell(r, "lie")), band: bandFromText(cell(r, "land")),
         putts: num(cell(r, "putts")), prox: num(cell(r, "prox")), pen: num(cell(r, "pen")) || 0,
         seq: cell(r, "seq") ? String(cell(r, "seq")).slice(0, 160) : null,
         codes: ci.c_tee != null || ci.c_dec != null ? { tee: code("c_tee"), app: code("c_app"), p5: code("c_p5"), wedge: code("c_wedge"), bunker: code("c_bunker"), putt1: code("c_putt1"), putt2: code("c_putt2"), dec: code("c_dec"), com: code("c_com") } : null,
@@ -225,6 +257,30 @@
       info.push(`Datos por vuelta leídos de «${rs.n}» (${meta.length} filas).`);
     }
 
+    /* 3b. Estadísticas por vuelta (calles, putts, 1-putts, 3-putts, penalidades…) cuando no vienen hoyo a hoyo */
+    const agg = [];
+    for (const s of sheets) {
+      if (s === hs) continue;
+      for (let i = 0; i < Math.min(s.rows.length, 12); i++) {
+        const head = (s.rows[i] || []).map(norm);
+        const at = re => head.findIndex(x => re.test(x));
+        const c = { date: at(/^(date|fecha|dia)$/), score: at(/^(score|golpes|resultado|to par|sobre par)$/), fw: at(/^(fairways?|calles?|fir|fairways hit|calles acertadas)$/), gir: at(/^(gir|greens?|greens in regulation)$/),
+          putts: at(/^(putts|putts totales)$/), onep: at(/^(oneputts|one putts|1 putts|1-putts|putts de 1)$/), threep: at(/^(threeputts|three putts|3 putts|3-putts)$/), pen: at(/^(penalties|penalidades|penalty)$/), scr: at(/^(scrambling|scr|scrambling %)$/), holes: at(/^(holes|hoyos)$/), type: at(/^(type|tipo)$/), par: at(/^par$/) };
+        if (c.date < 0 || c.hole >= 0 || head.some(x => x === "hoyo" || x === "hole")) continue;
+        if (c.putts < 0 && c.fw < 0) continue;
+        for (let j = i + 1; j < s.rows.length; j++) {
+          const r = s.rows[j] || [];
+          const d = parseDate(r[c.date]); if (!d) continue;
+          const g = k => (c[k] >= 0 ? num(r[c[k]]) : null);
+          const scrV = g("scr");
+          agg.push({ date: d, score: g("score"), par: g("par"), fw: g("fw"), gir: g("gir"), putts: g("putts"), onep: g("onep"), threep: g("threep"), pen: g("pen"), scr: scrV == null ? null : scrV > 1 ? scrV / 100 : scrV, holes: g("holes"), type: c.type >= 0 ? r[c.type] : null, used: false });
+        }
+        if (agg.length) info.push(`Calles, putts y otros datos por vuelta leídos de «${s.n}» (${agg.length} vueltas).`);
+        break;
+      }
+      if (agg.length) break;
+    }
+
     /* 4. Une cada vuelta con su fila de «por vuelta» y fija fecha, torneo, número de vuelta y tipo */
     const out = [];
     let approxDates = 0, assumedType = 0;
@@ -254,13 +310,57 @@
       }
       let type = r.typeRaw ?? (m && m.type);
       type = norm(type);
-      type = /prac|entren|train/.test(type) ? "Práctica" : /torn|tourn|compet|event/.test(type) ? "Torneo" : null;
+      type = /qualif|clasif|quali/.test(type) ? "Clasificación" : /prac|entren|train|sim/.test(type) ? "Práctica" : /torn|tourn|compet|event|torneo/.test(type) ? "Torneo" : null;
       if (!type) { type = "Torneo"; assumedType++; }
       if (m && complete && (m.score !== sc || m.par !== par))
         warnings.push(`${event || date || "Vuelta " + (ix + 1)}${rnd ? " V" + rnd : ""}: la hoja por vuelta dice ${m.score} golpes (par ${m.par}) y los hoyos suman ${sc} (par ${par}); se usan los hoyos.`);
       const sg = m && m.sg && m.sg.tot != null ? m.sg : null;
-      out.push({ id: `${date || "s/f"}|${norm(event)}|${rnd || ""}|${sc}`, date, approxDate: approx, event: event || "Vuelta sin nombre", rnd: rnd || null, type, score: sc, par, complete, nHoles: r.holes.length, sg, holes: r.holes.map(h => ({ h: h.h, par: h.par, sc: h.sc, gir: h.gir, fw: h.fw, putts: h.putts, prox: h.prox, pen: h.pen, seq: h.seq, codes: h.codes })) });
+      /* fila de estadísticas por vuelta: misma fecha y mismo score (sobre el par o en golpes) */
+      let ag = null;
+      if (agg.length && date) {
+        const cand = agg.filter(a => !a.used && a.date === date && (a.holes == null || a.holes === r.holes.length));
+        ag = cand.find(a => a.score != null && (a.score === sc - par || a.score === sc)) || (cand.length === 1 ? cand[0] : null);
+        if (ag) ag.used = true;
+      }
+      out.push({ id: `${date || "s/f"}|${norm(event)}|${rnd || ""}|${sc}`, date, approxDate: approx, event: event || null, rnd: rnd || null, type, score: sc, par, complete, nHoles: r.holes.length, sg,
+        agg: ag ? { fw: ag.fw, putts: ag.putts, onep: ag.onep, threep: ag.threep, pen: ag.pen, gir: ag.gir, scr: ag.scr } : null, holes: r.holes.map(h => ({ h: h.h, par: h.par, sc: h.sc, gir: h.gir, fw: h.fw, lie: h.lie, band: h.band, putts: h.putts, prox: h.prox, pen: h.pen, seq: h.seq, codes: h.codes })) });
     });
+    /* vueltas que solo tienen totales en la hoja por vuelta: se guardan para greenes, calles, scrambling y putts */
+    agg.filter(a => !a.used).forEach(a => {
+      let type = norm(a.type); type = /qualif|clasif|quali/.test(type) ? "Clasificación" : /prac|entren|train|sim/.test(type) ? "Práctica" : "Torneo";
+      const tp = a.score != null && Math.abs(a.score) < 30 ? a.score : a.score != null && a.par ? a.score - a.par : null;
+      out.push({ id: `${a.date}|solo-totales|${tp}`, date: a.date, approxDate: false, event: null, rnd: null, type, score: a.score != null && a.score >= 50 ? a.score : null, par: a.par || null, tp, complete: false, aggOnly: true, nHoles: a.holes || 18, sg: null, holes: [], agg: { fw: a.fw, putts: a.putts, onep: a.onep, threep: a.threep, pen: a.pen, gir: a.gir, scr: a.scr } });
+      a.used = "solo";
+    });
+    /* vueltas sin nombre de torneo: se nombran con el calendario de la jugadora (resultados de la web) o por tipo y fechas */
+    const unnamed = out.filter(r => !r.event).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    if (unnamed.length) {
+      const cal = (opts.calendar || []).filter(e => e.a);
+      const MESA = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+      const fd = d => `${+d.slice(8)} ${MESA[+d.slice(5, 7) - 1]}`;
+      let grp = [], named = 0;
+      const flush = () => {
+        if (!grp.length) return;
+        const a = grp[0].date, b = grp[grp.length - 1].date;
+        const hit = a ? cal.find(e => a >= addDays(e.a, -1) && a <= addDays(e.b || e.a, 1)) : null;
+        const label = hit ? hit.n : `${grp[0].type === "Torneo" ? "Torneo" : grp[0].type} ${a ? (a === b ? fd(a) : `${fd(a)}–${fd(b)}`) : "sin fecha"}`;
+        if (hit) named++;
+        grp.forEach((r, i) => { r.event = label; if (!r.rnd) r.rnd = grp.length > 1 ? i + 1 : null; r.id = `${r.date || "s/f"}|${norm(r.event)}|${r.rnd || ""}|${r.score}`; });
+        grp = [];
+      };
+      unnamed.forEach(r => {
+        const last = grp[grp.length - 1];
+        if (last && (last.type !== r.type || !r.date || !last.date || (new Date(r.date) - new Date(last.date)) / 86400000 > 1)) flush();
+        grp.push(r);
+      });
+      flush();
+      info.push(`El Excel no trae el nombre de los torneos: ${named ? `${named} se han nombrado con su calendario de la web y el resto` : "se han nombrado"} por tipo y fechas.`);
+    }
+    const aggUsed = agg.filter(a => a.used === true).length, aggLeft = agg.filter(a => a.used === "solo");
+    if (agg.length) {
+      info.push(`${aggUsed} vueltas con calles, putts y penalidades de la hoja por vuelta (el detalle por hoyo no los trae).`);
+      if (aggLeft.length) warnings.push(`${aggLeft.length} vuelta${aggLeft.length > 1 ? "s" : ""} solo con totales, sin hoyo a hoyo (${aggLeft.map(a => a.date).join(", ")}): cuenta${aggLeft.length > 1 ? "n" : ""} en greenes, calles, scrambling y putts, pero no en el score medio ni en los datos por hoyo.`);
+    }
     /* mismo torneo escrito de dos maneras en días seguidos (p. ej. «Windy City Classic» y «Windy City Collegiate») */
     const firstWord = e => (norm(e).match(/[a-z0-9]{3,}/) || [""])[0];
     const tor = out.filter(r => r.type === "Torneo" && r.date).sort((a, b) => a.date.localeCompare(b.date));
@@ -273,7 +373,7 @@
       }
     }
     const incomplete = out.filter(r => !r.complete);
-    incomplete.forEach(r => warnings.push(`${r.event}${r.rnd ? " V" + r.rnd : ""}: vuelta incompleta (${r.nHoles} hoyos). Se guarda pero no entra en las medias.`));
+    incomplete.filter(r => !r.aggOnly).forEach(r => warnings.push(r.nHoles === 9 ? `${r.event}${r.rnd ? " V" + r.rnd : ""}: vuelta de 9 hoyos. Cuenta en greenes, calles, scrambling y putts, pero no en el score medio.` : `${r.event}${r.rnd ? " V" + r.rnd : ""}: vuelta incompleta (${r.nHoles} hoyos). Se guarda pero no entra en las medias.`));
     if (approxDates) warnings.push(`${approxDates} vuelta${approxDates > 1 ? "s" : ""} sin fecha propia: se ha puesto la del torneo (día 1, 2, 3…), así que es aproximada.`);
     if (assumedType) warnings.push(`El Excel no dice si las vueltas son de torneo o de práctica en ${assumedType} caso${assumedType > 1 ? "s" : ""}: se cuentan como torneo.`);
     const unused = meta.filter(x => !x.used).length;
@@ -294,7 +394,7 @@
     const codes = holes.some(h => h.codes);
     const sgAny = out.some(r => r.sg);
     const allText = (title || "") + " " + sheets.map(s => s.rows.slice(0, 40).flat().filter(x => typeof x === "string").join(" ")).join(" ");
-    const source = /circles/i.test(allText) || sgAny ? "Circles" : codes ? "Libro de estadísticas" : "Excel";
+    const source = /circles/i.test(allText) || sgAny ? "Circles" : /gameforge/i.test(allText) ? "GameForge" : /arccos/i.test(allText) ? "Arccos" : /shot ?scope/i.test(allText) ? "Shot Scope" : codes ? "Libro de estadísticas" : "Excel";
     return { source, title, fileName, rounds: out, warnings, info, summaryVals, sheets: sheets.map(s => s.n) };
   }
 
@@ -325,6 +425,13 @@
       if (i > 0 && sorted[i - 1].sc - sorted[i - 1].par >= 1) { bOpp++; if (d <= -1) bOk++; }
       if (d <= 0) { run++; bestRun = Math.max(bestRun, run); } else run = 0;
     });
+    /* lo que no viene por hoyo se toma de la fila de la vuelta (calles, putts, penalidades) */
+    const A = r.agg;
+    if (A) {
+      if (!fwN && A.fw != null) { fwN = H.filter(h => h.par >= 4).length; fw = Math.min(A.fw, fwN); }
+      if (!puttsN && A.putts != null) { putts = A.putts; puttsN = H.length; if (A.onep != null) onep = A.onep; if (A.threep != null) threep = A.threep; }
+      if (!pen && A.pen) pen = A.pen;
+    }
     const k = H.length ? 18 / H.length : 1;
     return {
       ...res, tp: r.score - r.par, score: r.score, par: r.par,
@@ -363,15 +470,29 @@
 
   /* basis: "torneo" | "practica" | "todas" */
   function compute(allRounds, basis) {
-    const rounds = allRounds.filter(r => r.complete && (basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type === "Práctica")))
+    const rounds = allRounds.filter(r => r.complete && (basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type !== "Torneo")))
       .slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
     const n = rounds.length;
     if (!n) return { n: 0, basis };
     const st = rounds.map(r => ({ r, s: roundStats(r) }));
     const S = k => sum(st.map(x => x.s[k] || 0));
     const holesN = n * 18;
-    const girN = S("girN"), fwN = S("fwN"), scrOpp = S("scrOpp"), puttsHoles = S("puttsN");
-    const p3 = st.flatMap(x => x.s.par3), p4 = st.flatMap(x => x.s.par4), p5 = st.flatMap(x => x.s.par5);
+    /* vueltas de 9 hoyos y vueltas con solo totales: no entran en el score medio ni en los datos por hoyo,
+       pero sí en greenes, calles, scrambling y putts (así lo calculan las apps de estadísticas) */
+    const extra = allRounds.filter(r => !r.complete && (basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type !== "Torneo")) && (r.aggOnly || (r.holes && r.holes.length >= 9)));
+    const xs = extra.map(r => {
+      if (!r.aggOnly) return roundStats(r);
+      const A = r.agg || {}, nh = r.nHoles || 18, girN = A.gir != null ? nh : 0, gir = A.gir || 0;
+      const scrOpp = A.scr != null && A.gir != null ? nh - gir : 0;
+      return { gir, girN, fw: A.fw || 0, fwN: A.fw != null ? Math.round((nh * 14) / 18) : 0, scrOpp, scrOk: scrOpp ? Math.round(A.scr * scrOpp) : 0 };
+    });
+    const X = k => sum(xs.map(x => x[k] || 0));
+    const girN = S("girN") + X("girN"), fwN = S("fwN") + X("fwN"), scrOpp = S("scrOpp") + X("scrOpp"), puttsHoles = S("puttsN");
+    /* putts por vuelta: media de las vueltas de 18 hoyos que los tienen (incluidas las de solo totales) */
+    const putt18 = st.filter(x => x.s.puttsN === 18 && x.s.putts != null).map(x => ({ p: x.s.putts, t: x.s.threep, o: x.s.onep }))
+      .concat(extra.filter(r => r.aggOnly && (r.nHoles || 18) === 18 && r.agg && r.agg.putts != null).map(r => ({ p: r.agg.putts, t: r.agg.threep, o: r.agg.onep })));
+    const puttOk = puttsHoles >= holesN * 0.9;
+    const p3 = st.flatMap(x => x.s.par3).concat(xs.flatMap(x => x.par3 || [])), p4 = st.flatMap(x => x.s.par4).concat(xs.flatMap(x => x.par4 || [])), p5 = st.flatMap(x => x.s.par5).concat(xs.flatMap(x => x.par5 || []));
     const parInfo = (arr, par) => ({ n: arr.length, avg: mean(arr), birdie: pct(arr.filter(v => v < par).length, arr.length), bogey: pct(arr.filter(v => v > par).length, arr.length) });
     const best = st.reduce((a, b) => (b.s.tp < a.s.tp ? b : a));
     const worst = st.reduce((a, b) => (b.s.tp > a.s.tp ? b : a));
@@ -386,12 +507,13 @@
       eagles: S("eagles"), birdiesT: S("birdies"), bogeysT: S("bogeys"), dblT: S("dbl"),
       birdies: (S("birdies") + S("eagles")) / n, bogeys: S("bogeys") / n, dbl: S("dbl") / n, pars: S("pars") / n,
       birdiePct: pct(S("birdies") + S("eagles"), holesN),
-      gir: girN ? pct(S("gir"), girN) : null, girC: [S("gir"), girN],
-      fir: fwN ? pct(S("fw"), fwN) : null, firC: [S("fw"), fwN],
-      scr: scrOpp ? pct(S("scrOk"), scrOpp) : null, scrC: [S("scrOk"), scrOpp],
-      putts: puttsHoles >= holesN * 0.9 ? (S("putts") / puttsHoles) * 18 : null, puttsC: [S("putts"), puttsHoles],
-      threep: puttsHoles >= holesN * 0.9 ? (S("threep") / puttsHoles) * 18 : null,
-      onep: puttsHoles >= holesN * 0.9 ? (S("onep") / puttsHoles) * 18 : null,
+      gir: girN ? pct(S("gir") + X("gir"), girN) : null, girC: [S("gir") + X("gir"), girN],
+      fir: fwN ? pct(S("fw") + X("fw"), fwN) : null, firC: [S("fw") + X("fw"), fwN],
+      scr: scrOpp ? pct(S("scrOk") + X("scrOk"), scrOpp) : null, scrC: [S("scrOk") + X("scrOk"), scrOpp],
+      extraN: extra.length, extra9: extra.filter(r => !r.aggOnly).length, extraAgg: extra.filter(r => r.aggOnly).length, nAll: n + extra.length,
+      putts: puttOk ? mean(putt18.map(x => x.p)) : null, puttsC: [S("putts"), puttsHoles],
+      threep: puttOk && putt18.every(x => x.t != null) ? mean(putt18.map(x => x.t)) : puttOk ? (S("threep") / puttsHoles) * 18 : null,
+      onep: puttOk && putt18.every(x => x.o != null) ? mean(putt18.map(x => x.o)) : puttOk ? (S("onep") / puttsHoles) * 18 : null,
       puttsGir: S("pgN") ? S("pg") / S("pgN") : null,
       girBird: S("gir") ? pct(S("girBird"), S("gir")) : null, girBog: S("gir") ? pct(S("girBog"), S("gir")) : null,
       noGirBog: scrOpp ? pct(S("noGirBog"), scrOpp) : null,
@@ -427,6 +549,12 @@
       m.prox = { n: prox.length, avg: mean(prox.map(x => x.d)), median: prox.map(x => x.d).sort((a, b) => a - b)[Math.floor(prox.length / 2)], bands: [["< 10 pies", band(0, 10)], ["10–20 pies", band(10, 20)], ["20–30 pies", band(20, 30)], ["30–45 pies", band(30, 45)], ["> 45 pies", band(45, 999)]] };
     }
     m.codes = codesBlock(rounds);
+    /* distancia al hoyo por bandas (GameForge): con green en regulación, a qué distancia queda y qué hace desde ahí */
+    const bh = rounds.flatMap(r => r.holes.filter(h => h.gir && h.band));
+    if (bh.length >= 10) {
+      const B = [["bjk", "Menos de 8 pies (Blackjack)"], ["ip", "8 a 20 pies (In Position)"], ["eg", "20 a 40 pies (Effective Green)"], ["op", "Más de 40 pies (fuera de posición)"]];
+      m.bands = { n: bh.length, rows: B.map(([k, l]) => { const x = bh.filter(h => h.band === k); return { k, l, n: x.length, pct: pct(x.length, bh.length), bird: x.length ? pct(x.filter(h => h.sc < h.par).length, x.length) : null, bog: x.length ? pct(x.filter(h => h.sc > h.par).length, x.length) : null }; }) };
+    }
     /* tendencia en el periodo */
     if (n >= 6 && rounds.every(r => r.date)) {
       const h = Math.floor(n / 2);
@@ -477,7 +605,9 @@
     const out = [];
     if (!mAll || !mAll.n) return out;
     const want = [
-      [/^(rondas totales|vueltas completas|vueltas)$/, mAll.n, 0, "vueltas"],
+      [/^(rondas totales|vueltas totales)$/, mAll.nAll, 0, "vueltas en total"],
+      [/^(18 hoyos|vueltas completas|vueltas de 18)/, mAll.n + (mAll.extraAgg || 0), 0, "vueltas de 18 hoyos"],
+      [/^vueltas$/, mAll.n, 0, "vueltas"],
       [/^(score medio|media de score)/, mAll.score, 0.06, "score medio"],
       [/^(sobre el par \(media\)|media sobre par)/, mAll.tp, 0.06, "media sobre el par"],
       [/^gir/, mAll.gir, 0.6, "% de greenes en regulación"],
@@ -603,5 +733,5 @@
 
   const basisFor = rounds => rounds.some(r => r.complete && r.type === "Torneo") ? "torneo" : "todas";
 
-  G.GolfEngine = { ftp, LPGA, METRICS, COMMON, SMALL_N, parseWorkbook, compute, analysis, checkSummary, lpgaZ, mergeRounds, basisFor, norm, f, fs, round, parseDate };
+  G.GolfEngine = { PARSER: 2, ftp, LPGA, METRICS, COMMON, SMALL_N, parseWorkbook, compute, analysis, checkSummary, lpgaZ, mergeRounds, basisFor, norm, f, fs, round, parseDate };
 })(typeof window !== "undefined" ? window : globalThis);

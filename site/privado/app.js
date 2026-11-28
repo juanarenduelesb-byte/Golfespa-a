@@ -50,7 +50,32 @@
     if (st.reports[mode] && !force) return st.reports[mode];
     const j = await api(`/api/reports?mode=${mode}`);
     st.reports[mode] = j.reports;
+    refreshOld(mode);
     return j.reports;
+  }
+  /* cuando mejora el lector de Excel, los informes guardados se vuelven a leer de su archivo original */
+  const refreshing = new Set();
+  async function refreshOld(mode) {
+    const old = (st.reports[mode] || []).filter(r => r.has_file && (r.data.v || 1) < E.PARSER && !refreshing.has(r.id));
+    if (!old.length) return;
+    let done = 0;
+    for (const r of old) {
+      refreshing.add(r.id);
+      try {
+        const res = await fetch(`/api/reports/${r.id}/file`, { credentials: "same-origin" });
+        if (!res.ok) continue;
+        const buf = await res.arrayBuffer();
+        const wb = XLSX.read(buf, { cellDates: true });
+        const parsed = E.parseWorkbook(XLSX, wb, r.file_name || "estadisticas.xlsx", { calendar: ((J.res || {})[`${mode}:${r.pid}`] || []).map(e => ({ n: e.n, a: e.a, b: e.b })) });
+        const mAll = E.compute(parsed.rounds, "todas");
+        if (!mAll.n) continue;
+        const warnings = [...parsed.warnings, ...E.checkSummary(parsed, mAll)];
+        const data = { v: E.PARSER, rounds: parsed.rounds, title: parsed.title, fileName: r.file_name, source: parsed.source, info: parsed.info, sheets: parsed.sheets };
+        await api(`/api/reports/${r.id}/data`, { method: "PUT", body: JSON.stringify({ data, warnings, source: parsed.source }) });
+        r.data = data; r.warnings = warnings; r.source = parsed.source; done++;
+      } catch (e) { console.warn("No se pudo releer", r.id, e); }
+    }
+    if (done) { toast(`${done} informe${done > 1 ? "s" : ""} actualizado${done > 1 ? "s" : ""} con el lector de Excel mejorado`); route(true); }
   }
 
   /* ---------- acceso ---------- */
@@ -157,6 +182,8 @@
   const CAT_ORD = ["Absoluta", "Girl", "Cadete", "Infantil", "Alevín", "Benjamín", "Por confirmar"];
   const catOrder = c => { const i = CAT_ORD.indexOf(c); return i < 0 ? 99 : i; };
 
+  /* nombre de las vueltas que no son de torneo: práctica, clasificación o las dos */
+  const nonT = rounds => { const t = new Set(rounds.filter(r => r.type !== "Torneo").map(r => r.type)); return t.has("Clasificación") && t.has("Práctica") ? "Práctica y clasif." : t.has("Clasificación") ? "Clasificación" : "Práctica"; };
   /* ---------- dashboard personal: todo lo que hay de una jugadora ---------- */
   const PD_KEYS = [
     ["tp", "Sobre el par"], ["birdies", "Birdies/vuelta"], ["bogeys", "Bogeys/vuelta"], ["dbl", "Dobles+/vuelta"],
@@ -204,23 +231,28 @@
     else { const d0 = new Date(t0); d0.setDate(1); const months = []; for (let d = new Date(d0); d.getTime() <= t1; d.setMonth(d.getMonth() + 1)) if (d.getTime() >= t0 - 3 * 864e5) months.push(new Date(d)); const stM = Math.max(1, Math.ceil(months.length / 10)); months.forEach((d, i) => { if (!(i % stM)) marks.push([d.getTime(), `${MESC[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`]); }); }
     marks.forEach(([t, l]) => { const x = X(t); s += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="var(--line)"/><text x="${x}" y="${H - B + 15}" text-anchor="middle" style="font-size:10px">${l}</text>`; });
     if (avg != null) s += `<line x1="${L}" x2="${W - R}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="var(--fg3)" stroke-dasharray="5 4"/><text x="${W - R}" y="${Y(avg) - 5}" text-anchor="end" style="font-size:10px">su media ${fs(avg, 1)}</text>`;
-    pts.forEach((r, i) => (s += `<circle cx="${X(ts[i])}" cy="${Y(r.tp)}" r="4" fill="${r.type === "Práctica" ? "var(--c3)" : r.tp <= 0 ? "var(--good)" : "var(--c2)"}" opacity=".8"><title>${esc(`${dShort(r.date)} · ${r.event}${r.rnd ? " V" + r.rnd : ""} · ${r.score} (${ftp(r.tp)})${r.type === "Práctica" ? " · práctica" : ""}`)}</title></circle>`));
+    pts.forEach((r, i) => (s += `<circle cx="${X(ts[i])}" cy="${Y(r.tp)}" r="4" fill="${r.type !== "Torneo" ? "var(--c3)" : r.tp <= 0 ? "var(--good)" : "var(--c2)"}" opacity=".8"><title>${esc(`${dShort(r.date)} · ${r.event}${r.rnd ? " V" + r.rnd : ""} · ${r.score} (${ftp(r.tp)})${r.type !== "Torneo" ? " · práctica" : ""}`)}</title></circle>`));
     s += `<polyline points="${pts.map((r, i) => (roll[i] == null ? null : X(ts[i]) + "," + Y(roll[i]))).filter(Boolean).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round"/>`;
     return s + "</svg>";
   }
   function playerDash(mode, p, rs) {
     const PD = st.pd = st.pd || { basis: null, range: "all" };
-    const merged = E.mergeRounds(rs).filter(r => r.complete).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    const mergedAll = E.mergeRounds(rs).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    const merged = mergedAll.filter(r => r.complete);
     const basis = PD.basis || E.basisFor(merged);
-    let rounds = merged.filter(r => basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type === "Práctica"));
+    const inBasis = r => basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type !== "Torneo");
+    let rounds = merged.filter(inBasis);
+    /* vueltas de 9 hoyos o solo con totales: no van en las listas, pero sí en greenes, calles, scrambling y putts */
+    let extraR = mergedAll.filter(r => !r.complete && inBasis(r));
     if (PD.range === "12m" && rounds.length) { const last = rounds.filter(r => r.date).map(r => r.date).sort().pop(); if (last) { const lim = new Date(Date.parse(last) - 365 * 864e5).toISOString().slice(0, 10); rounds = rounds.filter(r => !r.date || r.date >= lim); } }
     if (PD.range === "20") rounds = rounds.slice(-20);
+    if (rounds.length) { const d0 = rounds[0].date; extraR = extraR.filter(r => !d0 || !r.date || r.date >= d0); }
     const ctl = `<div class="row" style="justify-content:space-between">
-        <div class="row"><div class="seg" role="group" aria-label="Vueltas">${[["torneo", "Torneo"], ["todas", "Torneo + práctica"], ["practica", "Práctica"]].map(([k, l]) => `<button data-pdb="${k}" aria-pressed="${basis === k}">${l}</button>`).join("")}</div>
+        <div class="row"><div class="seg" role="group" aria-label="Vueltas">${[["torneo", "Torneo"], ["todas", "Todas"], ["practica", nonT(merged)]].map(([k, l]) => `<button data-pdb="${k}" aria-pressed="${basis === k}">${l}</button>`).join("")}</div>
         <div class="seg" role="group" aria-label="Periodo">${[["all", "Todo"], ["12m", "Últimos 12 meses"], ["20", "Últimas 20 vueltas"]].map(([k, l]) => `<button data-pdr="${k}" aria-pressed="${PD.range === k}">${l}</button>`).join("")}</div></div>
         <button class="btn sm noprint" id="pdprint">Imprimir / PDF</button></div>`;
     if (!rounds.length) return `<section class="card glass">${ctl}<p class="muted" style="margin-top:14px">No hay vueltas ${basis === "torneo" ? "de torneo " : basis === "practica" ? "de práctica " : ""}en este periodo. Cambia los filtros de arriba.</p></section>`;
-    const m = E.compute(rounds, "todas");
+    const m = E.compute(rounds.concat(extraR), "todas");
     const n = m.n, last5 = rounds.slice(-5), prev = rounds.slice(0, -5);
     const mR = E.compute(last5, "todas"), mPrev = prev.length >= 3 ? E.compute(prev, "todas") : null;
     const half = Math.floor(n / 2), m1 = n >= 6 ? E.compute(rounds.slice(0, half), "todas") : null, m2 = n >= 6 ? E.compute(rounds.slice(n - half), "todas") : null;
@@ -262,13 +294,13 @@
     }).join("");
     if (m.sg) { /* strokes gained si hay */ }
     /* periodos (informes) */
-    const periods = rs.map(r => ({ r, x: E.compute(r.data.rounds.filter(z => basis === "todas" || (basis === "torneo" ? z.type === "Torneo" : z.type === "Práctica")), "todas") })).filter(o => o.x.n);
+    const periods = rs.map(r => ({ r, x: E.compute(r.data.rounds.filter(z => basis === "todas" || (basis === "torneo" ? z.type === "Torneo" : z.type !== "Torneo")), "todas") })).filter(o => o.x.n);
     const pk = [["tp", "+/−"], ["birdies", "Birdies"], ["bogeys", "Bogeys"], ["dbl", "Dobles+"], ["gir", "GIR"], ["fir", "Calles"], ["scr", "Scr."], ["putts", "Putts"], ["threep", "3-putts"]];
     const perTable = periods.length ? `<div class="tw"><table><thead><tr><th>Periodo</th><th>Fechas</th><th class="n">Vueltas</th>${pk.map(([, l]) => `<th class="n">${l}</th>`).join("")}</tr></thead><tbody>
       ${periods.map((o, i) => `<tr><td><a href="#/${mode}/r/${o.r.id}">${esc(o.r.period)}</a></td><td class="muted">${esc(dRange(o.x.dateFrom, o.x.dateTo))}</td><td class="n">${o.x.n}</td>${pk.map(([k]) => `<td class="n">${fmtK(k, o.x[k])}${i ? `<div>${delta(k, o.x[k], periods[i - 1].x[k])}</div>` : ""}</td>`).join("")}</tr>`).join("")}
       </tbody></table></div>${periods.length > 1 ? `<p class="muted" style="font-size:11.5px;margin:6px 0 0">Flechas: cambio respecto al periodo anterior (verde = mejora). «≈»: cambio pequeño, dentro de lo normal entre periodos.</p>` : ""}` : "";
     /* posición en su grupo */
-    const others = players(mode).map(q => { const qr = reps(mode, q.id); if (!qr.length) return null; const rr = E.mergeRounds(qr).filter(r => r.complete && (basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type === "Práctica"))); return rr.length ? { q, m: E.compute(rr, "todas") } : null; }).filter(Boolean);
+    const others = players(mode).map(q => { const qr = reps(mode, q.id); if (!qr.length) return null; const rr = E.mergeRounds(qr).filter(r => basis === "todas" || (basis === "torneo" ? r.type === "Torneo" : r.type !== "Torneo")); return rr.length ? { q, m: E.compute(rr, "todas") } : null; }).filter(Boolean);
     const rankKeys = ["tp", "birdiePct", "bogeys", "dbl", "gir", "fir", "scr", "putts", "threep", "par3", "par4", "par5"];
     const rankRows = others.length >= 2 ? rankKeys.map(k => {
       const arr = others.filter(o => o.m[k] != null).sort((a, b) => (E.METRICS[k].low ? a.m[k] - b.m[k] : b.m[k] - a.m[k]));
@@ -319,7 +351,7 @@
         <section class="card glass"><h3>Por torneo <small>${m.byEvent.length}</small></h3><div class="tw"><table><thead><tr><th>Torneo</th><th>Inicio</th><th class="n">V.</th><th class="n">+/−</th><th class="n">GIR</th><th class="n">Scr.</th><th class="n">Putts</th></tr></thead><tbody>
           ${m.byEvent.slice().reverse().map(e => `<tr><td>${esc(e.event)}</td><td class="muted">${esc(dShort(e.date))}</td><td class="n">${e.n}</td><td class="n"><b style="color:${e.tp <= m.tp ? "var(--good)" : "var(--bad)"}">${fs(e.tp, 2)}</b></td><td class="n">${f(e.gir, 1)}%</td><td class="n">${f(e.scr, 1)}%</td><td class="n">${f(e.putts, 1)}</td></tr>`).join("")}
         </tbody></table></div><p class="muted" style="font-size:11.5px;margin:6px 0 0">Verde: torneo por debajo de su media; rojo: por encima.</p></section>
-        <section class="card glass"><h3>Datos globales <small>${esc(basis === "torneo" ? "vueltas de torneo" : basis === "practica" ? "vueltas de práctica" : "todas las vueltas")}</small></h3>
+        <section class="card glass"><h3>Datos globales <small>${esc(basis === "torneo" ? "vueltas de torneo" : basis === "practica" ? "vueltas de " + nonT(merged).toLowerCase() : "todas las vueltas")}</small></h3>
           <div class="kpis">${KPI("Hoyos jugados", totHoles.toLocaleString("es-ES"), `${allM.n} vueltas en total (todas)`)}${KPI("Eagles", m.eagles, "")}${KPI("Birdies", m.birdiesT, `${f(m.birdiePct, 1)}% de los hoyos`)}${KPI("Bogeys", m.bogeysT, `${m.dblT} dobles o peor`)}${KPI("Bounce back", f(m.bounce, 0) + "%", "birdie tras bogey")}${KPI("Racha sin bogey", m.bestRun, "hoyos seguidos")}</div>
           <h4 class="h4">Sus 5 mejores vueltas</h4><div class="tw"><table><tbody>${best5.map(r => `<tr><td>${esc(dShort(r.date))}</td><td>${esc(r.event)}${r.rnd ? " · V" + r.rnd : ""}</td><td class="n"><b>${r.score}</b></td><td class="n">${ftp(r.tp)}</td></tr>`).join("")}</tbody></table></div>
           ${m.sg ? `<h4 class="h4">Strokes gained (media)</h4>${hbars([{ l: "Salida", v: m.sg.ott }, { l: "Aproximaciones", v: m.sg.app }, { l: "Juego corto", v: m.sg.arg }, { l: "Putt", v: m.sg.putt }, { l: "Total", v: m.sg.tot }])}` : ""}
@@ -355,7 +387,7 @@
         <h3>Subir estadísticas <small>Excel (.xlsx) con el detalle hoyo a hoyo · se analiza en tu navegador y se guarda en el área privada</small></h3>
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="Elegir archivo Excel">
           <b>${ICON.up} Arrastra aquí el Excel o haz clic para elegirlo</b>
-          <span class="muted">Sirven los Excel de Circles y los libros de estadísticas con una pestaña de hoyos (columnas Hoyo, Par y Golpes).</span>
+          <span class="muted">Sirven los Excel de Circles, GameForge y los libros de estadísticas con una pestaña de hoyos (columnas Hoyo, Par y Golpes). Los datos que no vengan por hoyo (calles, putts…) se cogen de la hoja por vuelta.</span>
           <input type="file" id="file" accept=".xlsx,.xlsm,.xls" hidden>
         </div>
         <div id="prev"></div>
@@ -432,7 +464,7 @@
     try {
       buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { cellDates: true, dense: false });
-      parsed = E.parseWorkbook(XLSX, wb, file.name);
+      parsed = E.parseWorkbook(XLSX, wb, file.name, { calendar: ((J.res || {})[`${st.mode}:${p.id}`] || []).map(e => ({ n: e.n, a: e.a, b: e.b })) });
     } catch (e) {
       prev.innerHTML = `<div class="badbox" style="margin-top:12px">No se ha podido leer el Excel: ${esc(e.message)}</div>`;
       return;
@@ -444,14 +476,14 @@
     const dup = parsed.rounds.filter(r => prevIds.has(r.id)).length;
     if (dup) warns.push(`${dup} de estas vueltas ya estaban en otro informe de ${first(p.n)}. En el dashboard con «todos los informes» no se cuentan dos veces.`);
     const ok = nameMatches(p, parsed), other = ok ? null : otherPlayer(p, parsed);
-    const nT = parsed.rounds.filter(r => r.complete && r.type === "Torneo").length, nP = parsed.rounds.filter(r => r.complete && r.type === "Práctica").length;
+    const nT = parsed.rounds.filter(r => r.complete && r.type === "Torneo").length, nP = parsed.rounds.filter(r => r.complete && r.type !== "Torneo").length;
     const b64 = buf.byteLength <= 1.0e6 ? toB64(buf) : null;
     prev.innerHTML = `
       <div style="margin-top:16px" class="page">
         ${other ? `<div class="badbox">Ojo: este Excel parece de ${esc(other.q.n)} (${MODES[other.md].t}), no de ${esc(p.n)}. Revisa que estás en la jugadora correcta.</div>` : !ok ? `<div class="warnbox">No encuentro el nombre de ${esc(p.n)} en el título ni en el nombre del archivo. Comprueba que el Excel es suyo antes de guardarlo.</div>` : ""}
         <div class="kpis">
           <div class="kpi"><div class="l">Fuente</div><div class="v" style="font-size:18px">${esc(parsed.source)}</div><div class="s">${esc(parsed.title || file.name)}</div></div>
-          <div class="kpi"><div class="l">Vueltas completas</div><div class="v">${mAll.n}</div><div class="s">${nT} de torneo · ${nP} de práctica${parsed.rounds.length > mAll.n ? ` · ${parsed.rounds.length - mAll.n} incompleta${parsed.rounds.length - mAll.n > 1 ? "s" : ""}` : ""}</div></div>
+          <div class="kpi"><div class="l">Vueltas completas</div><div class="v">${mAll.n}</div><div class="s">${nT} de torneo · ${nP} de ${nonT(parsed.rounds).toLowerCase()}${parsed.rounds.length > mAll.n ? ` · ${parsed.rounds.length - mAll.n} incompleta${parsed.rounds.length - mAll.n > 1 ? "s" : ""}` : ""}</div></div>
           <div class="kpi"><div class="l">Fechas</div><div class="v" style="font-size:18px">${esc(dRange(mAll.dateFrom, mAll.dateTo))}</div><div class="s">${mAll.events.length} torneos o campos</div></div>
           <div class="kpi"><div class="l">Score medio</div><div class="v">${f(mAll.score, 2)}</div><div class="s">${fs(mAll.tp, 2)} sobre el par</div></div>
         </div>
@@ -474,7 +506,7 @@
       try {
         const res = await api("/api/reports", { method: "POST", body: JSON.stringify({
           mode: st.mode, pid: p.id, period: per, source: parsed.source, file_name: file.name, file_b64: b64, warnings: warns,
-          data: { rounds: parsed.rounds, title: parsed.title, fileName: file.name, source: parsed.source, info: parsed.info, sheets: parsed.sheets },
+          data: { v: E.PARSER, rounds: parsed.rounds, title: parsed.title, fileName: file.name, source: parsed.source, info: parsed.info, sheets: parsed.sheets },
         }) });
         await loadReports(st.mode, true);
         toast("Informe generado y dashboard actualizado");
@@ -497,7 +529,7 @@
     for (let v = Math.ceil(lo); v <= hi; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line2)" stroke-width="${v === 0 ? 1.4 : 0.6}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v > 0 ? "+" + v : v}</text>`;
     list.forEach((r, i) => {
       const x = L + i * bw + bw * 0.15, w = bw * 0.7, y0 = y(0), y1 = y(r.tp);
-      const col = r.type === "Práctica" ? "var(--c3)" : r.tp <= 0 ? "var(--good)" : "var(--c2)";
+      const col = r.type !== "Torneo" ? "var(--c3)" : r.tp <= 0 ? "var(--good)" : "var(--c2)";
       s += `<rect x="${x}" y="${Math.min(y0, y1)}" width="${w}" height="${Math.max(1.5, Math.abs(y1 - y0))}" rx="3" fill="${col}" opacity=".85"><title>${esc(`${dShort(r.date)} · ${r.event}${r.rnd ? " V" + r.rnd : ""} · ${r.score} (${ftp(r.tp)})`)}</title></rect>`;
       s += `<text x="${x + w / 2}" y="${(r.tp < 0 ? y1 + 12 : y1 - 4)}" text-anchor="middle" style="font-weight:600;fill:var(--fg)">${r.score}</text>`;
       if (list.length <= 26) s += `<text transform="translate(${x + w / 2},${H - B + 12}) rotate(40)" style="font-size:9.5px">${esc(r.date ? dShort(r.date).replace(/ \d\d$/, "") : "")}${r.rnd ? " V" + r.rnd : ""}</text>`;
@@ -598,7 +630,7 @@
     const mAll = E.compute(rounds, "todas"), mT = E.compute(rounds, "torneo"), mP = E.compute(rounds, "practica");
     const m = E.compute(rounds, basis);
     const a = E.analysis(m, { first: first(p.n) });
-    const bLabel = basis === "torneo" ? "vueltas de torneo" : basis === "practica" ? "vueltas de práctica" : "todas las vueltas";
+    const NT = nonT(rounds), bLabel = basis === "torneo" ? "vueltas de torneo" : basis === "practica" ? `vueltas de ${NT.toLowerCase()}` : "todas las vueltas";
     const sub = mode === "ncaa" ? `${p.uni}${p.cls ? " · " + p.cls : ""}` : `${p.cat}${p.by ? " · " + p.by : ""}${p.fed ? " · " + p.fed : ""}`;
     const pi = m.parInfo;
     const L = E.LPGA;
@@ -625,7 +657,7 @@
     sec.push(`<h2>Comparación con la LPGA 2026</h2>${lpgaTable(m, ["birdiePct", "bogeys", "gir", "fir", "scr", "putts", "threep", "par3", "par4", "par5", "score"])}<p class="muted" style="font-size:11.5px">Referencia: temporada LPGA 2026 (lpga.com, 18 nov 2026). Es el listón profesional; en golf universitario o júnior lo normal es estar por debajo en varias estadísticas.</p>`);
     sec.push(`<h2>Vuelta a vuelta</h2><div class="chart">${roundBars(m.list)}</div><div class="legend"><span><i style="background:var(--good)"></i>Par o mejor</span><span><i style="background:var(--c2)"></i>Sobre el par</span>${basis === "todas" && mP.n ? `<span><i style="background:var(--c3)"></i>Práctica</span>` : ""}</div>
       <div class="tw" style="margin-top:10px"><table><thead><tr><th>Fecha</th><th>Torneo / campo</th><th>Tipo</th><th class="n">Golpes</th><th class="n">Par</th><th class="n">+/−</th><th class="n">Birdies</th><th class="n">Bogeys</th><th class="n">Dobles+</th><th class="n">GIR</th><th class="n">Calles</th><th class="n">Scr.</th><th class="n">Putts</th>${m.sg ? `<th class="n">SG total</th>` : ""}</tr></thead><tbody>
-      ${m.list.map(r => `<tr><td>${esc(dShort(r.date))}${r.approx ? "*" : ""}</td><td>${esc(r.event)}${r.rnd ? " · V" + r.rnd : ""}</td><td>${r.type === "Práctica" ? '<span class="chip">Práctica</span>' : "Torneo"}</td><td class="n"><b>${r.score}</b></td><td class="n">${r.par}</td><td class="n">${ftp(r.tp)}</td><td class="n">${r.birdies}</td><td class="n">${r.bogeys}</td><td class="n">${r.dbl}</td><td class="n">${r.gir}</td><td class="n">${f(r.fir, 0)}%</td><td class="n">${f(r.scr, 0)}%</td><td class="n">${r.putts ?? "—"}</td>${m.sg ? `<td class="n">${r.sg ? fs(r.sg.tot, 2) : "—"}</td>` : ""}</tr>`).join("")}
+      ${m.list.map(r => `<tr><td>${esc(dShort(r.date))}${r.approx ? "*" : ""}</td><td>${esc(r.event)}${r.rnd ? " · V" + r.rnd : ""}</td><td>${r.type !== "Torneo" ? `<span class="chip">${esc(r.type || "Práctica")}</span>` : "Torneo"}</td><td class="n"><b>${r.score}</b></td><td class="n">${r.par}</td><td class="n">${ftp(r.tp)}</td><td class="n">${r.birdies}</td><td class="n">${r.bogeys}</td><td class="n">${r.dbl}</td><td class="n">${r.gir}</td><td class="n">${f(r.fir, 0)}%</td><td class="n">${f(r.scr, 0)}%</td><td class="n">${r.putts ?? "—"}</td>${m.sg ? `<td class="n">${r.sg ? fs(r.sg.tot, 2) : "—"}</td>` : ""}</tr>`).join("")}
       </tbody></table></div>${m.list.some(r => r.approx) ? `<p class="muted" style="font-size:11.5px">* Fecha aproximada: el Excel solo da las fechas del torneo.</p>` : ""}`);
     sec.push(`<div class="cols"><div><h2>Por tipo de hoyo</h2><div class="chart">${groupBars(["Par 3", "Par 4", "Par 5"], [{ name: first(p.n), col: "var(--c1)", vals: [m.par3, m.par4, m.par5] }], [L.par3.avg, L.par4.avg, L.par5.avg])}</div><div class="legend"><span><i style="background:var(--c1)"></i>${esc(first(p.n))}</span><span><i style="background:var(--fg3)"></i>Media LPGA</span></div>
         <div class="tw"><table><thead><tr><th>Hoyos</th><th class="n">Jugados</th><th class="n">Media</th><th class="n">Birdie o mejor</th><th class="n">Bogey o peor</th></tr></thead><tbody>${[3, 4, 5].map(k => `<tr><td>Par ${k}</td><td class="n">${pi[k].n}</td><td class="n">${f(pi[k].avg, 2)}</td><td class="n">${f(pi[k].birdie, 1)}%</td><td class="n">${f(pi[k].bogey, 1)}%</td></tr>`).join("")}</tbody></table></div></div>
@@ -644,9 +676,9 @@
       </tbody></table></div></div></div>`);
     if (m.byEvent.length > 1) sec.push(`<h2>Por ${basis === "practica" ? "campo" : "torneo"}</h2><div class="tw"><table><thead><tr><th>${basis === "practica" ? "Campo" : "Torneo"}</th><th>Inicio</th><th class="n">Vueltas</th><th class="n">Score</th><th class="n">+/−</th><th class="n">Birdies</th><th class="n">Bogeys</th><th class="n">GIR</th><th class="n">Scr.</th><th class="n">Putts</th></tr></thead><tbody>
       ${m.byEvent.map(e => `<tr><td>${esc(e.event)}</td><td>${esc(dShort(e.date))}</td><td class="n">${e.n}</td><td class="n"><b>${f(e.score, 2)}</b></td><td class="n">${fs(e.tp, 2)}</td><td class="n">${f(e.birdies, 2)}</td><td class="n">${f(e.bogeys, 2)}</td><td class="n">${f(e.gir, 1)}%</td><td class="n">${f(e.scr, 1)}%</td><td class="n">${f(e.putts, 1)}</td></tr>`).join("")}</tbody></table></div>`);
-    if (mT.n && mP.n) sec.push(`<h2>Torneo contra práctica</h2><div class="tw"><table><thead><tr><th></th><th class="n">Vueltas</th><th class="n">Score</th><th class="n">+/−</th><th class="n">Birdies</th><th class="n">Bogeys</th><th class="n">GIR</th><th class="n">Calles</th><th class="n">Scr.</th><th class="n">Putts</th>${mT.sg ? `<th class="n">SG total</th>` : ""}</tr></thead><tbody>
-      ${[["Torneo", mT], ["Práctica", mP]].map(([l, x]) => `<tr><td><b>${l}</b></td><td class="n">${x.n}</td><td class="n">${f(x.score, 2)}</td><td class="n">${fs(x.tp, 2)}</td><td class="n">${f(x.birdies, 2)}</td><td class="n">${f(x.bogeys, 2)}</td><td class="n">${f(x.gir, 1)}%</td><td class="n">${f(x.fir, 1)}%</td><td class="n">${f(x.scr, 1)}%</td><td class="n">${f(x.putts, 1)}</td>${mT.sg ? `<td class="n">${x.sg ? fs(x.sg.tot, 2) : "—"}</td>` : ""}</tr>`).join("")}</tbody></table></div>
-      <p>${mT.tp < mP.tp ? `Juega mejor en torneo que en práctica (${fs(mT.tp - mP.tp, 2)} golpes por vuelta): compite bien.` : mT.tp - mP.tp > 1.5 ? `Pierde ${f(mT.tp - mP.tp, 2)} golpes por vuelta en torneo respecto a la práctica: conviene trabajar la gestión de la presión y la rutina.` : `Su nivel en torneo y en práctica es parecido (${fs(mT.tp - mP.tp, 2)} golpes por vuelta).`}</p>`);
+    if (mT.n && mP.n) sec.push(`<h2>Torneo contra ${NT.toLowerCase()}</h2><div class="tw"><table><thead><tr><th></th><th class="n">Vueltas</th><th class="n">Score</th><th class="n">+/−</th><th class="n">Birdies</th><th class="n">Bogeys</th><th class="n">GIR</th><th class="n">Calles</th><th class="n">Scr.</th><th class="n">Putts</th>${mT.sg ? `<th class="n">SG total</th>` : ""}</tr></thead><tbody>
+      ${[["Torneo", mT], [NT, mP]].map(([l, x]) => `<tr><td><b>${l}</b></td><td class="n">${x.n}</td><td class="n">${f(x.score, 2)}</td><td class="n">${fs(x.tp, 2)}</td><td class="n">${f(x.birdies, 2)}</td><td class="n">${f(x.bogeys, 2)}</td><td class="n">${f(x.gir, 1)}%</td><td class="n">${f(x.fir, 1)}%</td><td class="n">${f(x.scr, 1)}%</td><td class="n">${f(x.putts, 1)}</td>${mT.sg ? `<td class="n">${x.sg ? fs(x.sg.tot, 2) : "—"}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+      <p>${mT.tp < mP.tp ? `Juega mejor en torneo que en ${NT.toLowerCase()} (${fs(mT.tp - mP.tp, 2)} golpes por vuelta): compite bien.` : mT.tp - mP.tp > 1.5 ? `Pierde ${f(mT.tp - mP.tp, 2)} golpes por vuelta en torneo respecto a ${NT.toLowerCase() === "práctica" ? "la práctica" : "la " + NT.toLowerCase()}: conviene trabajar la gestión de la presión y la rutina.` : `Su nivel en torneo y en ${NT.toLowerCase()} es parecido (${fs(mT.tp - mP.tp, 2)} golpes por vuelta).`}</p>`);
     if (a.drivers.length || a.bw.length) sec.push(`<h2>Qué mueve su score</h2>${a.drivers.length ? `<p>Relación de cada estadística con su score en estas ${m.n} vueltas (r² = parte de la variación del score que se mueve con ella; es una relación, no una causa):</p><ul>${a.drivers.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${a.bw.map(x => `<p>${esc(x)}</p>`).join("")}`);
     if (bw) sec.push(`<div class="tw"><table><thead><tr><th>Mejores contra peores</th><th class="n">${bw.k} mejores</th><th class="n">${bw.k} peores</th><th class="n">Diferencia</th></tr></thead><tbody>
       ${[["Golpes", "score", 2], ["Sobre el par", "tp", 2], ["Birdies", "birdies", 2], ["Bogeys", "bogeys", 2], ["Dobles o peor", "dbl", 2], ["GIR %", "gir", 1], ["Calles %", "fir", 1], ["Scrambling %", "scr", 1], ["Putts", "putts", 1], ["3-putts", "threep", 2], ["Penalidades", "pen", 2]].map(([l, k, d]) => `<tr><td>${l}</td><td class="n">${f(bw.best[k], d)}</td><td class="n">${f(bw.worst[k], d)}</td><td class="n">${bw.best[k] != null && bw.worst[k] != null ? fs(bw.worst[k] - bw.best[k], d) : "—"}</td></tr>`).join("")}
@@ -657,6 +689,8 @@
       <div><p>Media de ${m.sg.n} vueltas. ${(() => { const c = [["la salida", m.sg.ott], ["las aproximaciones", m.sg.app], ["el juego corto", m.sg.arg], ["el putt", m.sg.putt]].filter(x => x[1] != null).sort((x, y) => x[1] - y[1]); return `La categoría que más golpes le cuesta es ${c[0][0]} (${fs(c[0][1], 2)} por vuelta) y la que más le da, ${c[c.length - 1][0]} (${fs(c[c.length - 1][1], 2)}).`; })()}</p>${mT.n && mP.n && mT.sg && mP.sg ? `<p>En torneo: ${fs(mT.sg.tot, 2)} por vuelta; en práctica: ${fs(mP.sg.tot, 2)}.</p>` : ""}</div></div>`);
     if (m.prox) sec.push(`<h2>Distancia al hoyo con green en regulación</h2><p>Primer putt a ${f(m.prox.avg, 1)} pies de media (mediana ${f(m.prox.median, 0)} pies) en ${m.prox.n} greenes en regulación.</p>
       <div class="tw"><table><thead><tr><th>Distancia del primer putt</th><th class="n">Greenes</th><th class="n">1 putt o menos</th><th class="n">3-putts</th><th class="n">Putts de media</th></tr></thead><tbody>${m.prox.bands.map(([l, b]) => `<tr><td>${l}</td><td class="n">${b.n}</td><td class="n">${b.n ? `${b.onePutt} (${f((100 * b.onePutt) / b.n, 0)}%)` : "—"}</td><td class="n">${b.threeP}</td><td class="n">${f(b.avgPutts, 2)}</td></tr>`).join("")}</tbody></table></div>`);
+    if (m.bands) sec.push(`<h2>Distancia al hoyo con green en regulación</h2><p>${m.bands.n} greenes en regulación clasificados por la distancia a la que quedó la bola.</p>
+      <div class="tw"><table><thead><tr><th>Distancia</th><th class="n">Greenes</th><th class="n">% de sus GIR</th><th class="n">Birdie o mejor</th><th class="n">Bogey o peor</th></tr></thead><tbody>${m.bands.rows.map(b => `<tr><td>${b.l}</td><td class="n">${b.n}</td><td class="n">${f(b.pct, 0)}%</td><td class="n">${b.n ? f(b.bird, 0) + "%" : "—"}</td><td class="n">${b.n ? f(b.bog, 0) + "%" : "—"}</td></tr>`).join("")}</tbody></table></div>`);
     if (m.codes) {
       const c = m.codes, pc = x => x.n ? `${f((100 * x.ok) / x.n, 1)}% <span class="muted">(${x.ok}/${x.n})</span>` : "—";
       const dist = (d, lab) => d.n ? `<tr><td>${lab}</td><td class="n">${d.n}</td>${[4, 3, 2, 1, 0].map(k => `<td class="n">${d[k]}</td>`).join("")}</tr>` : "";
@@ -675,7 +709,8 @@
     const warns = rep.warnings || [];
     sec.push(`<h2>Datos y comprobaciones</h2><ul>
       <li>Todo se ha recalculado desde el detalle hoyo a hoyo del Excel («${esc(rep.data.fileName || rep.file_name || "")}»); la pestaña de resumen solo se usa para comprobar.</li>
-      <li>Vueltas: ${mAll.n} completas (${mT.n} de torneo, ${mP.n} de práctica)${rounds.length > mAll.n ? ` y ${rounds.length - mAll.n} incompleta${rounds.length - mAll.n > 1 ? "s" : ""} que no entra${rounds.length - mAll.n > 1 ? "n" : ""} en las medias` : ""}. Base de este informe: ${esc(bLabel)}.</li>
+      <li>Vueltas: ${mAll.n} completas (${mT.n} de torneo, ${mP.n} de ${NT.toLowerCase()})${rounds.length > mAll.n ? ` y ${rounds.length - mAll.n} incompleta${rounds.length - mAll.n > 1 ? "s" : ""} que no entra${rounds.length - mAll.n > 1 ? "n" : ""} en el score medio` : ""}. Base de este informe: ${esc(bLabel)}.</li>
+      ${m.extraN ? `<li>Greenes, calles, scrambling y putts incluyen además ${[m.extra9 ? `${m.extra9} vuelta${m.extra9 > 1 ? "s" : ""} de 9 hoyos` : "", m.extraAgg ? `${m.extraAgg} vuelta${m.extraAgg > 1 ? "s" : ""} con solo totales` : ""].filter(Boolean).join(" y ")}, igual que la app de estadísticas.</li>` : ""}
       ${warns.map(w => `<li>${esc(w)}</li>`).join("")}
       ${a.caveats.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`);
     sec.push(`<div class="foot">Informe generado automáticamente en el área privada de golf-espanolas.pages.dev · ${esc(rep.period)} · subido el ${tsDate(rep.created)}. Estadísticas: calle = salida en calle en pares 4 y 5; GIR = green en par menos dos golpes; scrambling = par o mejor tras fallar el green.</div>`);
@@ -688,7 +723,7 @@
     const has = { torneo: E.compute(rep.data.rounds, "torneo").n, practica: E.compute(rep.data.rounds, "practica").n };
     const basis = st.repBasis && (st.repBasis === "todas" || has[st.repBasis]) ? st.repBasis : E.basisFor(rep.data.rounds);
     document.title = `${p.n} · ${rep.period}`;
-    const opts = [["torneo", "Torneo"], ["practica", "Práctica"], ["todas", "Todas"]].filter(([k]) => k === "todas" || has[k]);
+    const opts = [["torneo", "Torneo"], ["practica", nonT(rep.data.rounds)], ["todas", "Todas"]].filter(([k]) => k === "todas" || has[k]);
     const inner = `
       <div class="row noprint" style="justify-content:space-between">
         <div class="row"><a class="btn sm" href="#/${m}/p/${rep.pid}">${ICON.back} ${esc(p.n)}</a>${opts.length > 2 ? `<div class="seg" role="group" aria-label="Vueltas">${opts.map(([k, l]) => `<button data-b="${k}" aria-pressed="${basis === k}">${l}</button>`).join("")}</div>` : ""}</div>

@@ -170,6 +170,19 @@ async function renameReport(env, req, id) {
   return json({ ok: true });
 }
 
+/* vuelve a guardar los datos de un informe leídos de nuevo de su Excel (cuando mejora el lector) */
+async function updateData(env, req, id) {
+  if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
+  if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Informe no válido" }, 400);
+  let b; try { b = await readJson(req, MAX_DATA + 20000); } catch { return json({ error: "Demasiados datos" }, 413); }
+  const data = JSON.stringify(b.data || {});
+  if (data.length > MAX_DATA) return json({ error: "Demasiados datos en un solo Excel" }, 413);
+  if (!Array.isArray(b.data && b.data.rounds) || !b.data.rounds.length) return json({ error: "El Excel no tiene vueltas válidas" }, 400);
+  const warnings = JSON.stringify((Array.isArray(b.warnings) ? b.warnings : []).slice(0, 60).map(w => String(w).slice(0, 400)));
+  const r = await env.DB.prepare("UPDATE reports SET data=?, warnings=?, source=? WHERE id=?").bind(data, warnings, String(b.source || "").slice(0, 40), id).run();
+  return json({ ok: true, updated: r.meta.changes });
+}
+
 async function getFile(env, id) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Informe no válido" }, 400);
   const r = await env.DB.prepare("SELECT file_name,file_b64 FROM reports WHERE id=?").bind(id).first();
@@ -201,6 +214,8 @@ export async function onRequest(ctx) {
     let m = path.match(/^\/api\/reports\/([0-9a-f-]+)$/);
     if (m && req.method === "DELETE") return await delReport(env, req, m[1]);
     if (m && req.method === "PATCH") return await renameReport(env, req, m[1]);
+    m = path.match(/^\/api\/reports\/([0-9a-f-]+)\/data$/);
+    if (m && req.method === "PUT") return await updateData(env, req, m[1]);
     m = path.match(/^\/api\/reports\/([0-9a-f-]+)\/file$/);
     if (m && req.method === "GET") return await getFile(env, m[1]);
     return json({ error: "No encontrado" }, 404);

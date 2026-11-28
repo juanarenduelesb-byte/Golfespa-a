@@ -98,7 +98,7 @@ window.SelPages = function (C) {
   function roundsOf(u, F) {
     if (!u.rs.length) return [];
     let rounds = F.scope === "last" ? u.rs[u.rs.length - 1].data.rounds : E.mergeRounds(u.rs);
-    rounds = rounds.filter(r => r.complete && (F.type === "todas" || (F.type === "torneo" ? r.type === "Torneo" : r.type === "Práctica")) && (!F.from || !r.date || r.date >= F.from) && (!F.to || !r.date || r.date <= F.to))
+    rounds = rounds.filter(r => r.complete && (F.type === "todas" || (F.type === "torneo" ? r.type === "Torneo" : r.type !== "Torneo")) && (!F.from || !r.date || r.date >= F.from) && (!F.to || !r.date || r.date <= F.to))
       .slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
     if (F.lastN > 0) rounds = rounds.slice(-F.lastN);
     return rounds;
