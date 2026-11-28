@@ -315,7 +315,7 @@
     const totHoles = n * 18;
     return `
       <section class="card glass">${ctl}
-        <div class="muted" style="margin-top:12px;font-size:12.5px">Datos de <b>${basis === "torneo" ? "solo vueltas de torneo" : basis === "practica" ? "solo " + nonT(merged).toLowerCase() : "todas las vueltas"}</b>: ${n} de 18 hoyos${m.extraN ? ` y ${m.extraN} más (9 hoyos o solo totales) que cuentan en greenes, calles, scrambling y putts` : ""}.${basis === "todas" ? " Es lo que resume su Excel." : ""}</div>
+        <div class="muted" style="margin-top:12px;font-size:12.5px">Datos de <b>${basis === "torneo" ? "solo vueltas de torneo" : basis === "practica" ? "solo " + nonT(merged).toLowerCase() : "todas las vueltas"}</b>: ${n} vuelta${n === 1 ? "" : "s"} de 18 hoyos${m.extraN ? ` y ${m.extraN} más (de 9 hoyos o solo con totales) que cuentan en greenes, calles, scrambling y putts` : ""}.${basis === "todas" ? " Es lo que resume su Excel." : ""}${basis === "practica" && nonT(merged) === "Clasificación" ? " Son las vueltas de clasificación interna de su universidad (qualifying), las que deciden quién juega el siguiente torneo. No son de torneo." : ""}</div>
         <div class="kpis" style="margin-top:10px">
           ${kpi("Vueltas", "n", `${n}`, `${m.events.length} torneo${m.events.length > 1 ? "s" : ""} · ${dRange(m.dateFrom, m.dateTo)}`)}
           ${kpi("Media sobre el par", "tp", fs(m.tp, 2), `${f(m.score, 1)} golpes · últimas 5: ${fs(mR.tp, 1)}`, n >= 6 ? m.tp : null)}
@@ -333,7 +333,7 @@
         ${n < 10 ? `<div class="infobox" style="margin-top:12px">Con ${n} vueltas las comparaciones son orientativas: una sola vuelta mala mueve mucho las medias.</div>` : ""}
       </section>
       <section class="card glass"><h3>Vuelta a vuelta <small>puntos: cada vuelta · línea: media de las últimas 5 · discontinua: su media</small></h3><div class="chart">${timeChart(m.list, m.tp)}</div>
-        <div class="legend"><span><i style="background:var(--good)"></i>Par o mejor</span><span><i style="background:var(--c2)"></i>Sobre el par</span>${basis !== "torneo" ? `<span><i style="background:var(--c3)"></i>Práctica</span>` : ""}<span><i style="background:var(--accent)"></i>Media móvil</span></div></section>
+        <div class="legend"><span><i style="background:var(--good)"></i>Par o mejor</span><span><i style="background:var(--c2)"></i>Sobre el par</span>${basis !== "torneo" ? `<span><i style="background:var(--c3)"></i>${nonT(merged)}</span>` : ""}<span><i style="background:var(--accent)"></i>Media móvil</span></div></section>
       <section class="card glass"><h3>Cómo evoluciona cada estadística <small>flecha: segunda mitad del periodo frente a la primera · línea: media móvil</small></h3><div class="smgrid">${small}</div>
         ${n < 6 ? `<p class="muted" style="font-size:12px;margin:8px 0 0">Con menos de 6 vueltas no se compara primera y segunda mitad.</p>` : ""}</section>
       ${periods.length ? `<section class="card glass"><h3>Por periodo <small>un informe por fila, del más antiguo al más reciente</small></h3>${perTable}</section>` : ""}
@@ -647,7 +647,7 @@
       ${KPI("Bogeys / vuelta", f(m.bogeys, 2), `${f(m.dbl, 2)} dobles o peor`)}
       ${KPI("Greenes en regulación", f(m.gir, 1) + "%", `${m.girC[0]} de ${m.girC[1]}`)}
       ${KPI("Calles", f(m.fir, 1) + "%", `${m.firC[0]} de ${m.firC[1]}`)}
-      ${KPI("Scrambling", f(m.scr, 1) + "%", `${m.scrC[0]} de ${m.scrC[1]}`)}
+      ${KPI("Scrambling", f(m.scr, 1) + "%", `${Math.round(m.scrC[0])} de ${m.scrC[1]}`)}
       ${KPI("Putts / vuelta", f(m.putts, 1), m.threep != null ? `${f(m.threep, 2)} 3-putts` : "")}
     </div>`);
     sec.push(`<h2>Resumen</h2>${a.summary.map(x => `<p>${esc(x)}</p>`).join("")}`);
@@ -657,9 +657,9 @@
       <div class="box a"><h4>Prioridades de entrenamiento</h4>${a.priorities.length ? `<ol style="margin:4px 0;padding-left:20px">${a.priorities.map(x => `<li>${esc(x)}</li>`).join("")}</ol>` : `<p class="muted">Mantener el nivel actual.</p>`}<p class="muted" style="font-size:11.5px;margin:6px 0 0">Orientativo: sale de comparar sus números con la LPGA y de lo que más mueve su score.</p></div>
     </div>`);
     sec.push(`<h2>Comparación con la LPGA 2026</h2>${lpgaTable(m, ["birdiePct", "bogeys", "gir", "fir", "scr", "putts", "threep", "par3", "par4", "par5", "score"])}<p class="muted" style="font-size:11.5px">Referencia: temporada LPGA 2026 (lpga.com, 18 nov 2026). Es el listón profesional; en golf universitario o júnior lo normal es estar por debajo en varias estadísticas.</p>`);
-    sec.push(`<h2>Vuelta a vuelta</h2><div class="chart">${roundBars(m.list)}</div><div class="legend"><span><i style="background:var(--good)"></i>Par o mejor</span><span><i style="background:var(--c2)"></i>Sobre el par</span>${basis === "todas" && mP.n ? `<span><i style="background:var(--c3)"></i>Práctica</span>` : ""}</div>
+    sec.push(`<h2>Vuelta a vuelta</h2><div class="chart">${roundBars(m.list)}</div><div class="legend"><span><i style="background:var(--good)"></i>Par o mejor</span><span><i style="background:var(--c2)"></i>Sobre el par</span>${basis === "todas" && mP.n ? `<span><i style="background:var(--c3)"></i>${nonT(rep.data.rounds)}</span>` : ""}</div>
       <div class="tw" style="margin-top:10px"><table><thead><tr><th>Fecha</th><th>Torneo / campo</th><th>Tipo</th><th class="n">Golpes</th><th class="n">Par</th><th class="n">+/−</th><th class="n">Birdies</th><th class="n">Bogeys</th><th class="n">Dobles+</th><th class="n">GIR</th><th class="n">Calles</th><th class="n">Scr.</th><th class="n">Putts</th>${m.sg ? `<th class="n">SG total</th>` : ""}</tr></thead><tbody>
-      ${m.list.map(r => `<tr><td>${esc(dShort(r.date))}${r.approx ? "*" : ""}</td><td>${esc(r.event)}${r.rnd ? " · V" + r.rnd : ""}</td><td>${r.type !== "Torneo" ? `<span class="chip">${esc(r.type || "Práctica")}</span>` : "Torneo"}</td><td class="n"><b>${r.score}</b></td><td class="n">${r.par}</td><td class="n">${ftp(r.tp)}</td><td class="n">${r.birdies}</td><td class="n">${r.bogeys}</td><td class="n">${r.dbl}</td><td class="n">${r.gir}</td><td class="n">${f(r.fir, 0)}%</td><td class="n">${f(r.scr, 0)}%</td><td class="n">${r.putts ?? "—"}</td>${m.sg ? `<td class="n">${r.sg ? fs(r.sg.tot, 2) : "—"}</td>` : ""}</tr>`).join("")}
+      ${m.list.map(r => `<tr><td>${esc(dShort(r.date))}${r.approx ? "*" : ""}</td><td>${esc(r.event)}${r.rnd ? " · V" + r.rnd : ""}</td><td>${r.type !== "Torneo" ? `<span class="chip">${esc(r.type || "Práctica")}</span>` : "Torneo"}</td><td class="n"><b>${r.score}</b></td><td class="n">${r.par}</td><td class="n">${ftp(r.tp)}</td><td class="n">${r.birdies ?? "—"}</td><td class="n">${r.bogeys ?? "—"}</td><td class="n">${r.dbl ?? "—"}</td><td class="n">${r.gir}</td><td class="n">${r.fir == null ? "—" : f(r.fir, 0) + "%"}</td><td class="n">${r.scr == null ? "—" : f(r.scr, 0) + "%"}</td><td class="n">${r.putts ?? "—"}</td>${m.sg ? `<td class="n">${r.sg ? fs(r.sg.tot, 2) : "—"}</td>` : ""}</tr>`).join("")}
       </tbody></table></div>${m.list.some(r => r.approx) ? `<p class="muted" style="font-size:11.5px">* Fecha aproximada: el Excel solo da las fechas del torneo.</p>` : ""}`);
     /* solo filas con dato real: lo que el Excel no trae no se enseña */
     const gp = [
