@@ -1,4 +1,8 @@
 {
+ "diario": {
+  "ranking_sub18": "2026-11-28",
+  "wagr_torneos": "2026-11-28"
+ },
  "escuelas": {
   "aca": "3900",
   "are": "3044",
@@ -22,5 +26,78 @@
   "pms": "3044",
   "rte": "3200",
   "vft": "3402"
+ },
+ "repaso_equipos": "2026-11-28",
+ "rfeg": {
+  "torneos": {
+   "394": {
+    "a": "2026-10-17",
+    "b": "2026-10-18",
+    "leido": true,
+    "loc": "",
+    "rows": 105,
+    "title": "Campeonato de España Femenino de 2ª, 3ª y 4ª Categoría 2026"
+   },
+   "395": {
+    "a": "2026-10-23",
+    "b": "2026-10-25",
+    "leido": true,
+    "loc": "",
+    "rows": 78,
+    "title": "Internacional de España Stroke Play Femenino 2026"
+   },
+   "396": {
+    "a": "2026-10-24",
+    "b": "2026-10-25",
+    "leido": true,
+    "loc": "",
+    "rows": 54,
+    "title": "Campeonato de España Femenino de Pitch & Putt 2026"
+   },
+   "397": {
+    "a": "2026-10-31",
+    "b": "2026-11-01",
+    "leido": true,
+    "loc": "",
+    "rows": 0,
+    "title": "Match España - Francia Juvenil 2026"
+   },
+   "398": {
+    "a": "2026-11-11",
+    "b": "2026-11-13",
+    "loc": "",
+    "rows": 22,
+    "title": "Campeonato de España de Profesionales Súper Senior Masculino 2026"
+   },
+   "399": {
+    "a": "2026-11-11",
+    "b": "2026-11-13",
+    "loc": "",
+    "rows": 71,
+    "title": "Campeonato de España de Profesionales Senior Masculino 2026"
+   },
+   "400": {
+    "a": null,
+    "b": null,
+    "loc": "",
+    "rows": 52,
+    "title": "Previa Campeonato de España de Profesionales Masculino"
+   },
+   "401": {
+    "a": "2026-11-19",
+    "b": "2026-11-22",
+    "loc": "",
+    "rows": 84,
+    "title": "Campeonato de España de Profesionales Masculino 2026"
+   },
+   "402": {
+    "a": "2026-11-24",
+    "b": "2026-11-26",
+    "loc": "",
+    "rows": 0,
+    "title": "Match Internacional Cuadrangular de Golf Adaptado 2026"
+   }
+  },
+  "ultimo": 402
  }
 }
