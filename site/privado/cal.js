@@ -559,7 +559,6 @@ window.CalPage = function (C) {
         </li>`).join("")}</ol>`;
     const html = `
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="#/${pool}/cal" style="margin-bottom:14px">← Calendario 2027</a>${tabs(pool, ev, "ficha")}</div>
-      ${!REC[ev.course] ? `<div class="infobox" style="margin:0 0 14px">Todavía no hay vista de recorrido de este campo: estamos trazándolo desde la foto aérea con el orden oficial de los hoyos. Mientras tanto tienes la ficha y la tarjeta del campo.</div>` : ""}
       ${REC[ev.course] ? `<a class="recpromo" href="#/${pool}/cal/${ev.id}/rec"><span><b>Nuevo · Recorrido</b> Vuela por los 18 hoyos de ${esc(D.courses[ev.course].l)} y mira cómo se juega cada uno golpe a golpe</span><em>Ver recorrido ›</em></a>` : ""}
       <section class="card glass calhero">
         <div class="ch-l">
