@@ -1,0 +1,40 @@
+/* Tema RFEG (vista previa): colores sólidos estilo Apple, vidrio líquido con bordes y sin sombras.
+   Solo se aplica si el navegador tiene activada la vista previa (html.rfeg). */
+html.rfeg{--bg:#F5F6F8;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(255,255,255,.86);--glass-strong:#ffffff;--glass-edge:#E2E8F0;--glass-shadow:none;--shine:transparent;
+  --fg:#0B1421;--fg2:#455060;--fg3:#5d6878;--line:#E2E8F0;--line2:#CBD3DD;
+  --accent:#163E4B;--accent-soft:#E6EEF1;--on-accent:#fff;--info:#004394;--info-soft:#E5EDF8;
+  --under:#5F7012;--good:#5F7012;--good-soft:#EEF3DA;--live:#E20333;--bad:#C4022C;--bad-soft:#FCE6EB;--live-soft:#FCE6EB;
+  --win:#B25E00;--warn:#B25E00;--win-soft:#FFF0DE;--warn-soft:#FFF0DE;--over:#455060;
+  --c1:#163E4B;--c2:#E20333;--c3:#004394;--c4:#FF951C;--c5:#8FA31C;--c6:#3A77D0;color-scheme:light;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;
+  --font-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue",Arial,sans-serif;
+  --r-lg:22px;--r-md:16px;--r-sm:10px}
+html.rfeg[data-theme="dark"]{--bg:#000000;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(22,27,34,.84);--glass-strong:#161B22;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
+  --fg:#F5F5F7;--fg2:#A1A9B5;--fg3:#8B94A1;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);
+  --accent:#5B93E6;--accent-soft:rgba(91,147,230,.16);--on-accent:#fff;--info:#5B93E6;--info-soft:rgba(91,147,230,.16);
+  --under:#B6CC3A;--good:#B6CC3A;--good-soft:rgba(143,163,28,.2);--live:#FF4D6D;--bad:#FF4D6D;--bad-soft:rgba(226,3,51,.2);--live-soft:rgba(226,3,51,.2);
+  --win:#FFAE52;--warn:#FFAE52;--win-soft:rgba(255,149,28,.18);--warn-soft:rgba(255,149,28,.18);--over:#A1A9B5;
+  --c1:#5B93E6;--c2:#FF4D6D;--c3:#9DB7FF;--c4:#FFAE52;--c5:#B6CC3A;--c6:#7FB0FF;color-scheme:dark}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]){--bg:#000000;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(22,27,34,.84);--glass-strong:#161B22;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
+  --fg:#F5F5F7;--fg2:#A1A9B5;--fg3:#8B94A1;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);
+  --accent:#5B93E6;--accent-soft:rgba(91,147,230,.16);--on-accent:#fff;--info:#5B93E6;--info-soft:rgba(91,147,230,.16);
+  --under:#B6CC3A;--good:#B6CC3A;--good-soft:rgba(143,163,28,.2);--live:#FF4D6D;--bad:#FF4D6D;--bad-soft:rgba(226,3,51,.2);--live-soft:rgba(226,3,51,.2);
+  --win:#FFAE52;--warn:#FFAE52;--win-soft:rgba(255,149,28,.18);--warn-soft:rgba(255,149,28,.18);--over:#A1A9B5;
+  --c1:#5B93E6;--c2:#FF4D6D;--c3:#9DB7FF;--c4:#FFAE52;--c5:#B6CC3A;--c6:#7FB0FF;color-scheme:dark}}
+html.rfeg .field{display:none!important}
+html.rfeg body{background:var(--bg)!important;font-family:var(--font)!important;letter-spacing:-.005em}
+html.rfeg .glass{background:var(--glass)!important;backdrop-filter:blur(30px) saturate(180%)!important;-webkit-backdrop-filter:blur(30px) saturate(180%)!important;border:1px solid var(--glass-edge)!important}
+html.rfeg *{box-shadow:none!important;text-shadow:none!important}
+html.rfeg h1,html.rfeg h2{letter-spacing:-.025em!important;font-family:var(--font-display)!important}
+html.rfeg .kpi{background:var(--glass-strong)!important;border:1px solid var(--line)}
+html.rfeg .seg button[aria-pressed="true"]{background:var(--glass-strong)!important;color:var(--fg)!important;box-shadow:inset 0 0 0 1px var(--glass-edge)!important}
+html.rfeg body::before{content:"";position:fixed;left:0;right:0;top:0;height:3px;z-index:9999;pointer-events:none;background:linear-gradient(90deg,#163E4B 0 20%,#004394 20% 40%,#8FA31C 40% 60%,#E20333 60% 80%,#FF951C 80%)}
+html.rfeg .pro{--pb:#F5F6F8;--pc:#ffffff;--pc2:#F8FAFC;--pl:#E2E8F0;--pt:#0B1421;--pm:#5d6878;--pa:#163E4B;--pa2:#004394;--pu:#5F7012;--po:#E20333;--pw:#FF951C;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#EEF1F5;--zero:rgba(11,20,33,.25);background:var(--pb)!important}
+html.rfeg[data-theme="dark"] .pro{--pb:#0B0F14;--pc:#161B22;--pc2:#1C232C;--pl:rgba(255,255,255,.09);--pt:#F5F5F7;--pm:#A1A9B5;--pa:#5B93E6;--pa2:#5B93E6;--pu:#B6CC3A;--po:#FF4D6D;--pw:#FFAE52;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:#0B0F14;--pc:#161B22;--pc2:#1C232C;--pl:rgba(255,255,255,.09);--pt:#F5F5F7;--pm:#A1A9B5;--pa:#5B93E6;--pa2:#5B93E6;--pu:#B6CC3A;--po:#FF4D6D;--pw:#FFAE52;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}}
+html.rfeg .pro::before{display:none}
+html.rfeg .pr-tabs{background:var(--glass)}
+html.rfeg .pr-tabs a[aria-current="page"]{background:var(--accent);color:var(--on-accent)}
