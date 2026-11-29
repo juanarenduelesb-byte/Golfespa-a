@@ -6,7 +6,7 @@ window.RecView = function (root, D, meta) {
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
   const F = D.f, HOLES = D.holes;
-  const st = { mode: "overview", i: 0, cam: null, busy: false, playing: false, shot: -1, timer: 0, p: null };
+  const st = { mode: "overview", i: 0, cam: null, busy: false, playing: false, shot: -1, timer: 0, p: null, book: false, meas: null };
   const PLAYERS = meta.players || [];
   const LS = "esp-drive";
   const driveOf = id => { try { return +JSON.parse(localStorage.getItem(LS) || "{}")[id] || 225; } catch (e) { return 225; } };
@@ -196,6 +196,87 @@ window.RecView = function (root, D, meta) {
     return out;
   }
 
+  /* ---------- librito de distancias (yardage book) ---------- */
+  function book(k) {
+    const o = info[k], sc = o.len / o.m, tee = o.tee, pin = o.pin, L = o.L;
+    const prev = L[L.length - 2] || tee, du = [pin[0] - prev[0], pin[1] - prev[1]], dl = Math.hypot(...du) || 1, u = [du[0] / dl, du[1] / dl], nrm = [-u[1], u[0]];
+    const R = p => Math.round(dist(tee, p) / sc);
+    // obstáculos a menos de 32 m de la línea de juego: llegar (borde cercano) y pasar (borde lejano) desde la salida
+    const haz = [];
+    [["bunker", "Búnker"], ["water", "Agua"]].forEach(([k2, lab]) => (F[k2] || []).forEach(P => {
+      if (!P.some(p => ptLine(p, L) < 32 * sc)) return;
+      const c = centroid(P), dTee = R(c); if (dTee < 60) return;
+      // lado respecto al sentido del juego (producto vectorial con el tramo más cercano)
+      let best = 1e9, side = 0;
+      for (let i = 1; i < L.length; i++) { const d = ptSeg(c, L[i - 1], L[i]); if (d < best) { best = d; const ax = L[i][0] - L[i - 1][0], ay = L[i][1] - L[i - 1][1]; side = ax * (c[1] - L[i - 1][1]) - ay * (c[0] - L[i - 1][0]); } }
+      const near = dist(c, pin) < 40 * sc;
+      haz.push({ kind: k2, lab, c, reach: Math.min(...P.map(R)), carry: Math.max(...P.map(R)), side: Math.abs(best) < 3 * sc ? "centro" : side > 0 ? "dcha." : "izq.", green: near, toPin: Math.round(dist(c, pin) / sc) });
+    }));
+    haz.sort((a, b) => a.reach - b.reach);
+    // green: profundidad y anchura en el sentido del juego
+    const g = F.green.map(P => ({ P, d: dist(centroid(P), pin) })).sort((a, b) => a.d - b.d)[0];
+    let green = null;
+    if (g && g.d < 45 * sc) {
+      const pr = g.P.map(p => (p[0] - pin[0]) * u[0] + (p[1] - pin[1]) * u[1]), pw = g.P.map(p => (p[0] - pin[0]) * nrm[0] + (p[1] - pin[1]) * nrm[1]);
+      const front = Math.min(...pr), back = Math.max(...pr);
+      green = { depth: Math.round((back - front) / sc), width: Math.round((Math.max(...pw) - Math.min(...pw)) / sc), front: Math.round(o.m + front / sc), back: Math.round(o.m + back / sc) };
+    }
+    const arcs = [50, 100, 150, 200, 250].filter(r => r < o.m - 15);
+    return { o, sc, u, nrm, haz, green, arcs };
+  }
+  function drawBook() {
+    if (!st.book || st.mode !== "hole") return;
+    const B = book(st.i), o = B.o, pin = o.pin, back = Math.atan2(o.tee[1] - pin[1], o.tee[0] - pin[0]);
+    let h = "";
+    B.arcs.forEach(r => {
+      const R = r * B.sc, half = Math.min(1.1, 38 / r), a1 = back - half, a2 = back + half;
+      h += `<path class="arc" d="M${pin[0] + R * Math.cos(a1)} ${pin[1] + R * Math.sin(a1)} A${R} ${R} 0 0 1 ${pin[0] + R * Math.cos(a2)} ${pin[1] + R * Math.sin(a2)}"/>`;
+    });
+    B.haz.forEach(z => { h += `<circle class="hz ${z.kind}" cx="${z.c[0]}" cy="${z.c[1]}" r="${2.2 * B.sc}"/>`; });
+    if (st.meas) h += `<path class="meas" d="M${o.tee[0]} ${o.tee[1]}L${st.meas[0]} ${st.meas[1]}L${pin[0]} ${pin[1]}"/><circle class="measpt" cx="${st.meas[0]}" cy="${st.meas[1]}" r="${2.6 * B.sc}"/>`;
+    planG.innerHTML = h;
+  }
+  function bookLabels() {
+    const B = book(st.i), o = B.o, pin = o.pin, back = Math.atan2(o.tee[1] - pin[1], o.tee[0] - pin[0]);
+    let h = "";
+    B.arcs.forEach(r => { const p = screen([pin[0] + r * B.sc * Math.cos(back), pin[1] + r * B.sc * Math.sin(back)]); h += `<div class="bk-arc" style="transform:translate(${p[0]}px,${p[1]}px)">${r}</div>`; });
+    const placed = [];
+    B.haz.filter(z => !z.green).forEach(z => {
+      let p = screen(z.c);
+      for (let k = 0; k < 6 && placed.some(q => Math.abs(q[0] - p[0]) < 70 && Math.abs(q[1] - p[1]) < 22); k++) p = [p[0], p[1] + 22];
+      placed.push(p);
+      h += `<div class="bk-hz ${z.kind}" style="transform:translate(${p[0]}px,${p[1]}px)">${z.reach} · ${z.carry}</div>`;
+    });
+    if (st.meas) {
+      const p = screen(st.meas), a = Math.round(dist(o.tee, st.meas) / B.sc), b = Math.round(dist(st.meas, pin) / B.sc);
+      h += `<div class="bk-meas" style="transform:translate(${p[0]}px,${p[1]}px)"><b>${a} m</b> desde la salida<br><b>${b} m</b> al centro del green</div>`;
+    }
+    return h;
+  }
+  function bookPanel() {
+    const B = book(st.i);
+    const rows = B.haz.filter(z => !z.green).map(z => `<li><i class="dot ${z.kind}"></i>${z.lab} ${z.side}<span>llegar <b>${z.reach}</b> · pasar <b>${z.carry}</b></span></li>`);
+    const gr = B.haz.filter(z => z.green);
+    return `<div class="bk-panel">
+      ${B.green ? `<div class="bk-green"><div><span>Green</span><b>${B.green.depth} × ${B.green.width} m</b><em>fondo × ancho</em></div><div><span>Desde la salida</span><b>${B.green.front} · ${B.o.m} · ${B.green.back}</b><em>frente · centro · fondo</em></div></div>` : ""}
+      ${rows.length ? `<ul class="bk-list">${rows.join("")}</ul>` : `<p class="bk-none">Sin búnkeres ni agua en la zona de caída.</p>`}
+      ${gr.length ? `<div class="bk-gb">Junto al green: ${gr.map(z => `${z.lab.toLowerCase()} ${z.side}`).join(" · ")}</div>` : ""}
+      <div class="bk-tip">Toca el mapa para medir desde ese punto.</div></div>`;
+  }
+  /* de pantalla a mundo: el campo está inclinado en 3D, así que se busca el punto con unas pocas iteraciones */
+  function unproject(sx, sy) {
+    let p = [st.cam.x, st.cam.y];
+    for (let it = 0; it < 8; it++) {
+      const a = screen(p), e = 1 / st.cam.s, ax = screen([p[0] + e, p[1]]), ay = screen([p[0], p[1] + e]);
+      const j = [[(ax[0] - a[0]) / e, (ay[0] - a[0]) / e], [(ax[1] - a[1]) / e, (ay[1] - a[1]) / e]];
+      const det = j[0][0] * j[1][1] - j[0][1] * j[1][0]; if (Math.abs(det) < 1e-9) break;
+      const dx = sx - a[0], dy = sy - a[1];
+      p = [p[0] + (j[1][1] * dx - j[0][1] * dy) / det, p[1] + (-j[1][0] * dx + j[0][0] * dy) / det];
+      if (Math.hypot(dx, dy) < .5) break;
+    }
+    return p;
+  }
+
   /* ---------- escena ---------- */
   root.innerHTML = `
     <div class="rec-stage" tabindex="0" aria-label="Recorrido del campo. Usa las flechas para cambiar de hoyo.">
@@ -222,18 +303,19 @@ window.RecView = function (root, D, meta) {
     <defs>
       <pattern id="rq-stripes" patternUnits="userSpaceOnUse" width="16" height="16" patternTransform="rotate(35)"><rect width="16" height="16" fill="#7cc35a"/><rect width="8" height="16" fill="#86cc63"/></pattern>
       <pattern id="rq-rough" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#5c8f45"/><circle cx="2" cy="3" r="1.1" fill="#557f3f"/><circle cx="6.5" cy="7" r="1" fill="#64984b"/></pattern>
-      <pattern id="rq-land" patternUnits="userSpaceOnUse" width="40" height="40"><rect width="40" height="40" fill="#6b6a4e"/><circle cx="8" cy="10" r="3" fill="#646349"/><circle cx="28" cy="26" r="4" fill="#727154"/></pattern>
+      <pattern id="rq-land" patternUnits="userSpaceOnUse" width="40" height="40"><rect width="40" height="40" fill="${D.inland ? "#56733f" : "#6b6a4e"}"/><circle cx="8" cy="10" r="3" fill="${D.inland ? "#506c3a" : "#646349"}"/><circle cx="28" cy="26" r="4" fill="${D.inland ? "#5c7a44" : "#727154"}"/></pattern>
       <pattern id="rq-sea" patternUnits="userSpaceOnUse" width="60" height="22"><rect width="60" height="22" fill="#14527a"/><path d="M0 11 Q15 6 30 11 T60 11" fill="none" stroke="#2a6d98" stroke-width="1.4"/></pattern>
       <radialGradient id="rq-green" cx="45%" cy="40%" r="65%"><stop offset="0" stop-color="#b3ec84"/><stop offset="1" stop-color="#8fd468"/></radialGradient>
       <filter id="rq-lip" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.1" flood-color="#2e4a1e" flood-opacity=".55"/></filter>
       <filter id="rq-tree" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="2.5" dy="3.5" stdDeviation="2" flood-color="#1d2b12" flood-opacity=".5"/></filter>
     </defs>
-    <rect class="sea" x="-50%" y="-50%" width="200%" height="200%" fill="url(#rq-sea)"/>
+    <rect class="sea" x="-50%" y="-50%" width="200%" height="200%" fill="${D.inland ? "url(#rq-land)" : "url(#rq-sea)"}"/>
     <g class="cam">
       <path class="land" d="${dpath(land, true)}" fill="url(#rq-land)"/>
       <path class="surf" d="${coast.length ? dpath(coast, false) : ""}"/>
       ${layer("beach", F.beach)}${layer("rock", F.rock)}
-      ${layer("rough", F.fairway.concat(F.green, F.tee).map(p => p))}
+      ${layer("heath", F.heath || [])}
+      ${layer("rough", F.fairway.concat(F.green, F.tee, F.rough || []))}
       ${layer("scrub", F.scrub)}
       ${layer("water", F.water)}${layer("pool", F.pool)}
       ${layer("path", F.path, false)}
@@ -254,9 +336,21 @@ window.RecView = function (root, D, meta) {
     fx.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
   }
   function apply(c) { cam.setAttribute("transform", `translate(${W} ${Hh}) rotate(${c.r}) scale(${c.s}) translate(${-c.x} ${-c.y})`); st.cam = c; }
+  /* vista general: se gira para que el lado largo del campo quede en horizontal (salvo Buenavista, con el mar arriba) */
+  const OV = (() => {
+    const P = info.flatMap(o => o.L), mx = P.reduce((a, p) => a + p[0], 0) / P.length, my = P.reduce((a, p) => a + p[1], 0) / P.length;
+    let sxx = 0, syy = 0, sxy = 0; P.forEach(p => { const dx = p[0] - mx, dy = p[1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
+    let ang = .5 * Math.atan2(2 * sxy, sxx - syy) * 180 / Math.PI; // eje largo
+    const r = D.inland ? -ang : 0, rad = r * Math.PI / 180;
+    const R = p => [(p[0] - mx) * Math.cos(rad) - (p[1] - my) * Math.sin(rad), (p[0] - mx) * Math.sin(rad) + (p[1] - my) * Math.cos(rad)];
+    const Q = P.map(R), w = Math.max(...Q.map(q => q[0])) - Math.min(...Q.map(q => q[0])) + 160, h = Math.max(...Q.map(q => q[1])) - Math.min(...Q.map(q => q[1])) + 160;
+    const cx = (Math.max(...Q.map(q => q[0])) + Math.min(...Q.map(q => q[0]))) / 2, cy = (Math.max(...Q.map(q => q[1])) + Math.min(...Q.map(q => q[1]))) / 2;
+    const back = [cx * Math.cos(-rad) - cy * Math.sin(-rad) + mx, cx * Math.sin(-rad) + cy * Math.cos(-rad) + my];
+    return { x: back[0], y: back[1], w, h, r };
+  })();
   function overviewCam() {
-    const bw = box[2] - box[0] - 300, bh = box[3] - box[1] - 300;
-    return { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2 + 10, s: Math.min(W * .92 / bw, Hh * .86 / bh), r: 0 };
+    if (!D.inland) { const bw = box[2] - box[0] - 300, bh = box[3] - box[1] - 300; return { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2 + 10, s: Math.min(W * .92 / bw, Hh * .86 / bh), r: 0 }; }
+    return { x: OV.x, y: OV.y, s: Math.min(W * .86 / OV.w, Hh * .78 / OV.h), r: OV.r };
   }
   function holeCam(o) {
     const v = [o.pin[0] - o.tee[0], o.pin[1] - o.tee[1]], ang = Math.atan2(v[1], v[0]) * 180 / Math.PI;
@@ -315,12 +409,15 @@ window.RecView = function (root, D, meta) {
     const o = info[st.i], S = strat(st.i), shots = S ? planFor(st.i) : o.shots;
     top.innerHTML = `<div class="rt-eyebrow">Hoyo ${st.i + 1} de 18${o.si ? ` · hándicap ${o.si}` : ""}</div>
       <div class="rt-big"><span class="rt-n">${st.i + 1}</span> Par ${o.par} · ${o.m} m</div>
-      ${o.notes.length ? `<ul class="rt-notes">${o.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-      ${S ? `<div class="rt-strat"><div class="rt-exp"><span>Esperado</span><b>${f2(S.exp)}</b><em class="${S.exp - o.par < -.05 ? "g" : S.exp - o.par > .25 ? "b" : ""}">${sgn(S.exp - o.par).replace(",", ",")}</em></div><ul>${stratNotes(o, S).map(x => `<li>${x}</li>`).join("")}</ul></div>` : ""}`;
+      ${o.notes.length && !st.book ? `<ul class="rt-notes">${o.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+      <div class="seg rt-tabs" aria-label="Vista del hoyo"><button data-bk="0" aria-pressed="${!st.book}">Juego</button><button data-bk="1" aria-pressed="${st.book}">Librito</button></div>
+      ${st.book ? bookPanel() : ""}
+      ${S && !st.book ? `<div class="rt-strat"><div class="rt-exp"><span>Esperado</span><b>${f2(S.exp)}</b><em class="${S.exp - o.par < -.05 ? "g" : S.exp - o.par > .25 ? "b" : ""}">${sgn(S.exp - o.par).replace(",", ",")}</em></div><ul>${stratNotes(o, S).map(x => `<li>${x}</li>`).join("")}</ul></div>` : ""}`;
     shotsEl.innerHTML = `<button class="icon-btn rs-nav" data-prev aria-label="Hoyo anterior">‹</button>
       <div class="rs-list">${shots.map((s, k) => `<div class="rs${k === st.shot ? " on" : k < st.shot ? " done" : ""}"><b>${k + 1}</b><span>${s.club}</span><em>${s.kind === "putt" ? (s.holed ? "dentro" : s.d + " m") : s.d + " m"}</em></div>`).join("")}</div>
       <button class="btn pri rs-play" data-play>${st.playing ? "Jugando…" : st.shot >= shots.length - 1 ? "Repetir" : S ? "Jugar su estrategia" : "Jugar el hoyo"}</button>
       <button class="icon-btn rs-nav" data-next aria-label="Hoyo siguiente">›</button>`;
+    top.querySelectorAll("[data-bk]").forEach(b => b.addEventListener("click", () => { st.book = b.dataset.bk === "1"; st.meas = null; fx.innerHTML = ""; renderTop(); if (st.book) drawBook(); else drawPlan(); renderPins(); }));
     shotsEl.querySelector("[data-prev]").addEventListener("click", () => goHole((st.i + 17) % 18));
     shotsEl.querySelector("[data-next]").addEventListener("click", () => goHole((st.i + 1) % 18));
     shotsEl.querySelector("[data-play]").addEventListener("click", play);
@@ -332,6 +429,7 @@ window.RecView = function (root, D, meta) {
         b.addEventListener("mouseenter", () => hl(k)); b.addEventListener("mouseleave", () => hl(-1)); b.addEventListener("click", () => goHole(k)); pins.appendChild(b); });
     } else {
       const o = info[st.i], p = screen(o.pin), t = screen(o.tee);
+      if (st.book) pins.insertAdjacentHTML("beforeend", bookLabels());
       pins.insertAdjacentHTML("beforeend", `<div class="rflag" style="transform:translate(${p[0]}px,${p[1]}px)"><i></i><span>${st.i + 1}</span></div><div class="rtee" style="transform:translate(${t[0]}px,${t[1]}px)">Salida</div>`);
     }
     requestAnimationFrame(() => pins.classList.remove("hide"));
@@ -346,6 +444,7 @@ window.RecView = function (root, D, meta) {
   }
   function drawPlan() {
     planG.innerHTML = "";
+    if (st.book) return drawBook();
     if (!st.p || st.mode !== "hole") return;
     const S = strat(st.i), o = info[st.i]; if (!S || !S.tee) return;
     const t = S.tee, sc = o.len / o.m, ang = Math.atan2(t.nrm[1], t.nrm[0]) * 180 / Math.PI;
@@ -353,7 +452,7 @@ window.RecView = function (root, D, meta) {
     planG.innerHTML = `<ellipse cx="${c[0]}" cy="${c[1]}" rx="${rx}" ry="${ry}" transform="rotate(${ang} ${c[0]} ${c[1]})" class="disp"/><ellipse cx="${c[0]}" cy="${c[1]}" rx="${rx / 2}" ry="${ry / 2}" transform="rotate(${ang} ${c[0]} ${c[1]})" class="disp in"/>`;
   }
   function goHole(k) {
-    stop(); st.mode = "hole"; st.i = k; st.shot = -1; fx.innerHTML = ""; stage.classList.add("hole");
+    stop(); st.mode = "hole"; st.i = k; st.shot = -1; st.meas = null; fx.innerHTML = ""; stage.classList.add("hole");
     svg.querySelectorAll(".lines path").forEach(p => p.classList.toggle("cur", +p.dataset.h === k));
     tilt.classList.add("tilted"); renderTop(); renderCard(); drawPlan();
     fly(holeCam(info[k]), 1500, renderPins);
@@ -363,6 +462,7 @@ window.RecView = function (root, D, meta) {
   /* ---------- jugar el hoyo: trazado de cada golpe ---------- */
   function play() {
     if (st.busy) return;
+    if (st.book) { st.book = false; st.meas = null; drawPlan(); renderPins(); }
     const o = info[st.i], shots = st.p ? planFor(st.i) : o.shots;
     if (st.playing) return;
     st.playing = true; st.shot = -1; fx.innerHTML = ""; renderTop();
@@ -426,6 +526,12 @@ window.RecView = function (root, D, meta) {
   }
   function refresh() { renderDrive(); renderTop(); renderCard(); drawPlan(); fx.innerHTML = ""; st.shot = -1; if (st.mode === "overview") renderPins(); }
   if (whoSel) whoSel.addEventListener("change", () => { stop(); st.p = whoSel.value === "" ? null : PLAYERS[+whoSel.value]; refresh(); });
+
+  stage.addEventListener("click", e => {
+    if (!st.book || st.mode !== "hole" || st.busy || e.target.closest(".rec-hud, button, select, a")) return;
+    const r = stage.getBoundingClientRect(); st.meas = unproject(e.clientX - r.left, e.clientY - r.top);
+    drawBook(); renderPins();
+  });
 
   /* ---------- arranque ---------- */
   size(); apply(overviewCam()); renderTop(); renderCard(); renderPins();

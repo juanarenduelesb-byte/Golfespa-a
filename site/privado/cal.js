@@ -105,21 +105,26 @@ window.CalPage = function (C) {
 
   /* tarjeta del campo: barras y tabla en la misma rejilla, alineadas columna a columna */
   function scorecardPro(K) {
-    const c = K.c, t = K.tee, max = Math.max(...t.m);
+    const c = K.c, t = K.tee, hasSi = c.si && c.si.some(x => x);
+    const li = t.m.indexOf(Math.max(...t.m)), si1 = hasSi ? c.si.indexOf(1) : -1;
     const half = (a, b, lab) => {
       const idx = Array.from({ length: b - a }, (_, i) => a + i);
-      const par = idx.reduce((x, i) => x + c.pars[i], 0), met = idx.reduce((x, i) => x + t.m[i], 0);
       const cells = (fn, cls = "") => idx.map(i => `<div class="sc2-c ${cls}">${fn(i)}</div>`).join("");
-      return `<div class="sc2-g">
-        <div class="sc2-l"></div>${idx.map(i => `<div class="sc2-c sc2-barc" title="Hoyo ${i + 1} · par ${c.pars[i]} · ${t.m[i]} m"><i class="sc2-bar p${c.pars[i]}" style="height:${Math.round(14 + 86 * t.m[i] / max)}%"></i></div>`).join("")}<div class="sc2-c sc2-tot sc2-barc"></div>
+      return `<div class="sc2-g mc-g">
         <div class="sc2-l">Hoyo</div>${cells(i => i + 1, "sc2-h")}<div class="sc2-c sc2-tot sc2-h">${lab}</div>
-        <div class="sc2-l">Par</div>${cells(i => `<span class="sc2-par p${c.pars[i]}">${c.pars[i]}</span>`)}<div class="sc2-c sc2-tot"><b>${par}</b></div>
-        <div class="sc2-l">Metros</div>${cells(i => t.m[i], "sc2-m")}<div class="sc2-c sc2-tot sc2-m"><b>${nf(met)}</b></div>
-        ${c.si && c.si.some(x => x) ? `<div class="sc2-l">Hándicap</div>${cells(i => c.si[i] || "", "sc2-si")}<div class="sc2-c sc2-tot"></div>` : ""}
+        <div class="sc2-l">Par</div>${cells(i => `<span class="sc2-par p${c.pars[i]}">${c.pars[i]}</span>`)}<div class="sc2-c sc2-tot"><b>${idx.reduce((x, i) => x + c.pars[i], 0)}</b></div>
+        <div class="sc2-l">Metros</div>${cells(i => t.m[i], "sc2-m")}<div class="sc2-c sc2-tot sc2-m"><b>${nf(idx.reduce((x, i) => x + t.m[i], 0))}</b></div>
+        ${hasSi ? `<div class="sc2-l">Hándicap</div>${cells(i => c.si[i] || "", "sc2-si")}<div class="sc2-c sc2-tot"></div>` : ""}
       </div>`;
     };
     return `<div class="sc2-head"><div><h3>Tarjeta del campo</h3><div class="muted">Par ${K.par} · ${nf(t.tot)} m desde las barras ${esc(teeName(t.n).toLowerCase())}</div></div>
         <div class="seg sc2-tees" aria-label="Barras de salida">${c.tees.map(x => `<button data-tee="${esc(x.n)}" aria-pressed="${x.n === t.n}"><i style="background:${TEECOL[teeName(x.n)] || "var(--fg3)"}"></i>${esc(teeName(x.n))} <span>${nf(x.tot)}</span></button>`).join("")}</div></div>
+      <div class="mc-stats">
+        <div class="mc-st"><span>Par</span><b>${K.par}</b><small>${K.n3} pares 3 · ${K.n4} pares 4 · ${K.n5} pares 5</small></div>
+        <div class="mc-st dark"><span>Metros</span><b>${nf(t.tot)}</b><small>barras ${esc(teeName(t.n).toLowerCase())}</small></div>
+        <div class="mc-st"><span>Hoyo más largo</span><b>${t.m[li]} m</b><small>hoyo ${li + 1} · par ${c.pars[li]}</small></div>
+        <div class="mc-st"><span>${si1 >= 0 ? "El más difícil" : "Par 3 de media"}</span><b>${si1 >= 0 ? `Hoyo ${si1 + 1}` : `${K.a3} m`}</b><small>${si1 >= 0 ? `hándicap 1 · par ${c.pars[si1]} · ${t.m[si1]} m` : "longitud media de los pares 3"}</small></div>
+      </div>
       <div class="sc2-wrap">${half(0, 9, "Ida")}${half(9, 18, "Vuelta")}</div>
       <div class="sc2-foot"><span class="sc2-key"><i class="p3"></i>Par 3</span><span class="sc2-key"><i class="p4"></i>Par 4</span><span class="sc2-key"><i class="p5"></i>Par 5</span>
         <span class="muted">Las barras de salida del torneo las fija el comité; ${esc(teeName(K.probable.n).toLowerCase())} son las más probables. Distancias pasadas de yardas a metros.</span></div>`;
@@ -201,7 +206,7 @@ window.CalPage = function (C) {
   }
 
   /* ---------- ficha de un torneo ---------- */
-  const REC = { buenavista: "buenavista" };
+  const REC = { buenavista: "buenavista", hilversum: "hilversum", rungsted: "rungsted", lausanne: "lausanne", morfontaine: "morfontaine" };
   const tabs = (pool, ev, on) => REC[ev.course] ? `<div class="seg" aria-label="Vista del torneo" style="margin:0 0 14px"><button data-go="#/${pool}/cal/${ev.id}" aria-pressed="${on === "ficha"}">Ficha del torneo</button><button data-go="#/${pool}/cal/${ev.id}/rec" aria-pressed="${on === "rec"}">Recorrido</button></div>` : "";
   function recView(pool, ev, $app, shell, bindShell) {
     const K = course(ev), c = K.c, id = REC[ev.course];
@@ -231,6 +236,7 @@ window.CalPage = function (C) {
         </li>`).join("")}</ol>`;
     const html = `
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="#/${pool}/cal" style="margin-bottom:14px">← Calendario 2027</a>${tabs(pool, ev, "ficha")}</div>
+      ${!REC[ev.course] ? `<div class="infobox" style="margin:0 0 14px">Este campo todavía no está dibujado en OpenStreetMap, así que no hay vista de recorrido. Tienes la ficha y la tarjeta del campo.</div>` : ""}
       ${REC[ev.course] ? `<a class="recpromo" href="#/${pool}/cal/${ev.id}/rec"><span><b>Nuevo · Recorrido</b> Vuela por los 18 hoyos de ${esc(D.courses[ev.course].l)} y mira cómo se juega cada uno golpe a golpe</span><em>Ver recorrido ›</em></a>` : ""}
       <section class="card glass calhero">
         <div class="ch-l">

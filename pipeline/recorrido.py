@@ -5,7 +5,9 @@ Descarga de la API de OpenStreetMap la zona del campo y saca, en metros locales:
 hoyos (línea de juego con par), calles, greens, tees, búnkeres, agua, rough, caminos,
 vegetación, edificios y la costa. Los datos de OpenStreetMap son © OpenStreetMap contributors (ODbL).
 
-Uso: python3 pipeline/recorrido.py buenavista -16.879 28.363 -16.849 28.381
+Uso: python3 pipeline/recorrido.py buenavista -16.879 28.363 -16.849 28.381 [prefijo del nombre de los hoyos]
+  Campos de 2027 hechos: buenavista, hilversum, rungsted, lausanne, morfontaine ("Grand Parcours").
+  No están dibujados en OpenStreetMap (nov 2026): Santa Elena, Woburn Duchess, Royal Waterloo La Marache, Dar Es Salam Rojo.
 Salida: site/privado/rec/<id>.js  (window.REC.<id>)
 """
 import json, math, os, sys, urllib.request
@@ -13,7 +15,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-def main(cid, w, s, e, n):
+def main(cid, w, s, e, n, only=None):
     cache = os.path.join(ROOT, ".cache", f"osm_{cid}.xml")
     os.makedirs(os.path.dirname(cache), exist_ok=True)
     if not os.path.exists(cache):
@@ -26,7 +28,7 @@ def main(cid, w, s, e, n):
     kx, ky = math.cos(math.radians(lat0)) * 111320, 110540
     P = lambda la, lo: [round((lo - lon0) * kx, 1), round(-(la - lat0) * ky, 1)]
 
-    out = {k: [] for k in ("fairway", "green", "tee", "bunker", "water", "rough", "path", "scrub", "rock", "building", "pool", "beach", "coast")}
+    out = {k: [] for k in ("fairway", "green", "tee", "bunker", "water", "rough", "path", "scrub", "heath", "rock", "building", "pool", "beach", "coast")}
     holes = []
     for wy in t.iter("way"):
         tg = {x.get("k"): x.get("v") for x in wy.findall("tag")}
@@ -34,12 +36,15 @@ def main(cid, w, s, e, n):
         if len(pts) < 2: continue
         g = tg.get("golf")
         if g == "hole":
+            if only and not (tg.get("name") or "").startswith(only): continue
+            if not (tg.get("ref") or "").isdigit(): continue
             holes.append({"n": int(tg.get("ref", 0) or 0), "par": int(tg.get("par", 0) or 0), "line": pts})
         elif g in ("fairway", "green", "tee", "bunker", "rough"): out[g].append(pts)
         elif g in ("water_hazard", "lateral_water_hazard") or tg.get("natural") == "water" or tg.get("leisure") == "swimming_pool":
             out["pool" if tg.get("leisure") == "swimming_pool" else "water"].append(pts)
         elif g == "cartpath" or tg.get("highway") in ("path", "footway", "track", "service", "residential", "unclassified"): out["path"].append(pts)
-        elif tg.get("natural") in ("scrub", "wood", "heath") or tg.get("landuse") in ("forest", "orchard"): out["scrub"].append(pts)
+        elif tg.get("natural") == "heath": out["heath"].append(pts)
+        elif tg.get("natural") in ("scrub", "wood") or tg.get("landuse") in ("forest", "orchard"): out["scrub"].append(pts)
         elif tg.get("natural") in ("bare_rock", "cliff"): out["rock"].append(pts)
         elif tg.get("natural") == "beach": out["beach"].append(pts)
         elif "building" in tg: out["building"].append(pts)
@@ -52,9 +57,10 @@ def main(cid, w, s, e, n):
     near = lambda poly: any(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 for q in poly)
     for k in out:
         if k != "coast": out[k] = [poly for poly in out[k] if near(poly)]
-    out["coast"] = [[q for q in poly if x0 - 400 <= q[0] <= x1 + 400 and y0 - 400 <= q[1] <= y1 + 400] for poly in out["coast"]]
+    # el mar solo se dibuja cuando la costa forma parte del campo (Buenavista); en los demás se ignora
+    out["coast"] = [[q for q in poly if x0 - 400 <= q[0] <= x1 + 400 and y0 - 400 <= q[1] <= y1 + 400] for poly in out["coast"]] if cid == "buenavista" else []
     box = [round(x0), round(y0), round(x1), round(y1)]
-    res = {"id": cid, "box": box, "attribution": "© OpenStreetMap contributors (ODbL)", "holes": holes, "f": out}
+    res = {"id": cid, "box": box, "inland": cid != "buenavista", "attribution": "© OpenStreetMap contributors (ODbL)", "holes": holes, "f": out}
     path = os.path.join(ROOT, "site", "privado", "rec", f"{cid}.js")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -63,4 +69,4 @@ def main(cid, w, s, e, n):
     print(cid, len(holes), "hoyos", {k: len(v) for k, v in out.items()}, os.path.getsize(path) // 1024, "KB")
 
 if __name__ == "__main__":
-    main(sys.argv[1], *map(float, sys.argv[2:6]))
+    main(sys.argv[1], *map(float, sys.argv[2:6]), *(sys.argv[6:7]))

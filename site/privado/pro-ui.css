@@ -385,3 +385,25 @@ html[data-theme="dark"] .rc .sc2-par.p3{color:#FAC844}html[data-theme="dark"] .r
 .holes .h.p5{background:color-mix(in srgb,#D41F28 13%,transparent);color:#B3141C}
 html[data-theme="dark"] .holes .h.p3{color:#FAC844}html[data-theme="dark"] .holes .h.p5{color:#FF6B70}
 @media (prefers-color-scheme:dark){html:not([data-theme="light"]) .holes .h.p3,html:not([data-theme="light"]) .rc .sc2-par.p3{color:#FAC844}html:not([data-theme="light"]) .holes .h.p5,html:not([data-theme="light"]) .rc .sc2-par.p5{color:#FF6B70}}
+/* Recorrido · librito de distancias */
+.rec-map .heath path{fill:#7e6b6f}
+.rt-tabs{margin-top:12px;background:rgba(255,255,255,.12)!important;display:inline-flex}
+html.lg.lg .rec-hud .lg-seg.lg-seg>button{color:rgba(255,255,255,.85)!important}
+html.lg.lg .rec-hud .lg-seg.lg-seg>[aria-pressed="true"],html.lg.lg .rec-hud .lg-seg.lg-seg>.lg-to{color:var(--accent)!important}
+.rec-map .plan .arc{fill:none;stroke:rgba(255,255,255,.85);stroke-width:1.6;stroke-dasharray:4 4}
+.rec-map .plan .hz{fill:none;stroke-width:1.2}.rec-map .plan .hz.bunker{stroke:#fff6da}.rec-map .plan .hz.water{stroke:#d3f0ff}
+.rec-map .plan .meas{fill:none;stroke:#FAC844;stroke-width:2;stroke-dasharray:6 4}.rec-map .plan .measpt{fill:#FAC844;stroke:#fff;stroke-width:1}
+.bk-arc,.bk-hz,.bk-meas{position:absolute;left:0;top:0;translate:-50% -50%;font:700 11px var(--font,system-ui);white-space:nowrap;pointer-events:none;animation:recpop .35s cubic-bezier(.34,1.5,.55,1)}
+.bk-arc{color:#1d1d1f;background:rgba(255,255,255,.92);padding:2px 7px;border-radius:999px}
+.bk-hz{translate:-50% -150%;color:#3B2A00;background:#f3e3b5;padding:2px 7px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.bk-hz.water{background:#cdeeff;color:#0d4566}
+.bk-meas{translate:12px -50%;color:#fff;background:rgba(16,16,20,.82);padding:6px 10px;border-radius:12px;font-weight:500;line-height:1.35;text-align:left}.bk-meas b{color:#FAC844}
+.bk-panel{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.bk-green{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bk-green>div{background:rgba(255,255,255,.1);border-radius:14px;padding:8px 10px}
+.bk-green span{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.7}.bk-green b{font-size:17px;letter-spacing:-.01em}.bk-green em{display:block;font-style:normal;font-size:10.5px;opacity:.7}
+.bk-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.bk-list li{display:flex;align-items:center;gap:8px}.bk-list span{margin-left:auto;opacity:.9}.bk-list b{color:#FAC844}
+.bk-list .dot{width:9px;height:9px;border-radius:50%;flex:none}.dot.bunker{background:#f0e2bb}.dot.water{background:#69c3f0}
+.bk-gb,.bk-none{font-size:12px;opacity:.85;margin:0}.bk-tip{font-size:11px;opacity:.65}
+html.rfeg .rec-hud .seg.rt-tabs{background:rgba(255,255,255,.14)!important}
