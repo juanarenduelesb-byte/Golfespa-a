@@ -610,6 +610,8 @@ const catOf=by=>{if(!by)return "Por confirmar";const a=new Date().getFullYear()-
  for(const[ym,snap]of Object.entries(A.wh||{}))WAGR_H[ym]=Object.assign(WAGR_H[ym]||{},snap);
  const nm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
  for(const m of Object.keys(DATA)){const byId={};DATA[m].P.forEach(p=>byId[p.id]=p);
+  /* inscritas en un torneo (LET y su Escuela) que aún no ha empezado: sale en su calendario como «Próximo» */
+  for(const[pid,ids]of Object.entries(((A.inscr||{})[m])||{})){const p=byId[pid];if(!p)continue;ids.forEach(eid=>{if(p.ev&&!p.ev.includes(eid))p.ev.push(eid);if(m==="ncaa"&&S[p.u]){const e=S[p.u].find(x=>x.id===eid);if(e&&e.only&&!e.only.includes(p.id))e.only.push(p.id);}});}
   if(m==="ncaa")for(const[pid,w]of Object.entries(A.wagr||{}))if(byId[pid]&&w)byId[pid].wagr=w;
   for(const[pid,evs]of Object.entries((A.res||{})[m]||{})){const p=byId[pid];if(!p)continue;p.res=p.res||{};
    for(const[eid,r]of Object.entries(evs)){const cur=p.res[eid];

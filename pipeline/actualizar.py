@@ -3,7 +3,8 @@
 
 Fuentes (todas públicas):
   - Clippd Scoreboard (NCAA): torneos de cada jugadora, futuros incluidos, y clasificación hoyo a hoyo.
-  - Ladies European Tour (servicio de datos OCS): clasificación y horarios de salida.
+  - Ladies European Tour (servicio de datos OCS): clasificación y horarios de salida. Los torneos del LET y de su
+    Escuela se descubren solos: si una de nuestras jugadoras está inscrita, aparece en su calendario.
   - WAGR: puesto de esta semana de todas las españolas.
   - RFEG (livegolfscoring / mitarjeta.golf): clasificaciones de los torneos apuntados en fuentes.json.
 
@@ -371,18 +372,17 @@ def run_let(cfg, pls, auto):
         a, b = d(f["a"]), d(f["b"])
         if not (a - timedelta(days=1) <= TODAY <= b + timedelta(days=3)) and "--temporada" not in ARGS:
             continue
-        url = f"https://api.euro.ocs-software.com/let/cache/let/{f['year']}/{f['year']}-{f['tid']}-scores-latest.json"
         try:
-            E = fetch_json(url)["scores"]["scores_entry"]
+            E = f["_E"] if "_E" in f else let_feed(f["year"], f["tid"])["scores"]["scores_entry"]
         except Exception as e:
             auto["errores"].append(f"LET {f['event']}: {e}")
             continue
         rows = []
         for e in E:
-            rounds = [e.get(f"score_R{i}", "") for i in range(1, 5)]
+            rounds = [e.get(f"score_R{i}", "") for i in range(1, 7)]  # la Escuela del LET juega 5 vueltas
             done = [x for x in rounds if re.fullmatch(r"\d{2,3}", x or "")]
             pos = (e.get("pos") or "").strip()
-            cur = next((i for i in range(4, 0, -1) if any(h for h in (e.get(f"hole_scores_R{i}") or "").split(",") if h.strip())), 0)
+            cur = next((i for i in range(6, 0, -1) if any(h for h in (e.get(f"hole_scores_R{i}") or "").split(",") if h.strip())), 0)
             thru = sum(1 for h in (e.get(f"hole_scores_R{cur}") or "").split(",") if h.strip()) if cur else 0
             rows.append({"name": e.get("name", ""), "pos": pos, "rank": int(pos) if pos.isdigit() else None,
                          "tp": tp_from(e.get("vspar", "")), "done": done, "cur": cur, "thru": thru,
@@ -395,9 +395,9 @@ def run_let(cfg, pls, auto):
         best_es = min(ams, key=lambda x: (x[0]["tp"] if x[0]["tp"] is not None else 999, -len(x[0]["done"])))[0] if ams else None
         web = f.get("web", "https://ladieseuropeantour.com/")
         for p in pls:
-            if p["mode"] not in f.get("modes", ["nac", "ncaa"]):
+            if p["mode"] not in f.get("modes", ["nac", "ncaa"]) or ("only" in f and p["id"] not in f["only"]):
                 continue
-            r = next((x for x in rows if same_person(p["n"], x["name"])), None)
+            r = next((x for x, e in zip(rows, E) if let_same(p["n"], e)), None)
             if not r or (not r["done"] and not r["thru"]):
                 continue  # aún no ha empezado: la web ya la muestra como «Próximo» o «En vivo»
             out = {"pos": r.get("pos") if r["rank"] else (r["pos"] or "—"), "rounds": r["done"], "tp": r["tp"],
@@ -422,6 +422,137 @@ def run_let(cfg, pls, auto):
                 out["note"] = " · ".join(notes)
             auto["res"][p["mode"]].setdefault(p["id"], {})[f["event"]] = out
             log(f"LET {f['event']}: {p['n']} {out['pos']} ({out['tp']})")
+
+
+LET_API = "https://api.euro.ocs-software.com/let/cache/let"
+MONTHS_EN = {m: i + 1 for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july",
+                                               "august", "september", "october", "november", "december"])}
+
+
+def let_feed(year, code, tries=3):
+    url = f"{LET_API}/{year}/{year}-{code}-scores-latest.json"
+    return json.loads(fetch(url, tries)) if tries > 1 else json.loads(
+        urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20).read().decode("utf-8", "replace"))
+
+
+def let_same(full_name, e):
+    """¿Es nuestra jugadora? Más estricto que same_person: el LET está lleno de profesionales españolas
+    con nombres parecidos (p. ej. «Marta Muñoz Jiménez» no es «Marta Muñoz Escudero»)."""
+    if (e.get("nationality") or "") != "ESP" or not same_person(full_name, e.get("name", "")):
+        return False
+    a = norm(full_name)
+    b = norm(re.sub(r"\(.*?\)", "", e.get("name", "")))
+    sa, sb = set(a[1:]), set(b[1:])
+    if len(sa) >= 2 and len(sb) >= 2 and not (sa <= sb or sb <= sa):
+        return False  # distinto segundo apellido
+    if (e.get("pro_ind") or "") == "Pro" and not sa <= sb:
+        return False  # una profesional solo cuenta si coincide el nombre completo
+    return True
+
+
+def let_dates(s):
+    """«16th - 20th December 2025», «26th February - 1st March 2026» -> (a, b) en ISO."""
+    m = re.search(r"(\d+)\w*\s*([A-Za-z]+)?\s*-\s*(\d+)\w*\s+([A-Za-z]+)\s+(\d{4})", s or "")
+    if not m:
+        return None
+    d1, m1, d2, m2, y = int(m[1]), m[2], int(m[3]), MONTHS_EN.get(m[4].lower()), int(m[5])
+    if not m2:
+        return None
+    m1 = MONTHS_EN.get((m1 or "").lower(), m2)
+    a, b = date(y if m1 <= m2 else y - 1, m1, d1), date(y, m2, d2)
+    return a.isoformat(), b.isoformat()
+
+
+def let_index(estado):
+    """Una vez al día: qué torneos tiene publicados el servicio de datos del LET (también la Escuela,
+    con códigos tipo QB25). Así no hay que apuntarlos a mano en fuentes.json."""
+    import concurrent.futures as cf
+    years = {TODAY.year} | ({TODAY.year + 1} if TODAY.month >= 11 else set()) | ({TODAY.year - 1} if TODAY.month <= 1 else set())
+    jobs = []
+    for y in sorted(years):
+        yy = y % 100
+        codes = [str(i) for i in list(range(1000, 1300)) + list(range(1700, 2300))]
+        codes += [f"Q{c}{n:02d}" for c in "ABCDEFGH" for n in (yy - 1, yy)]
+        jobs += [(y, c) for c in codes]
+
+    def one(job):
+        try:
+            return job, let_feed(*job, tries=1)
+        except Exception:
+            return job, None
+    idx = {k: v for k, v in estado.get("let_idx", {}).items() if d(v["b"]) >= TODAY - timedelta(days=30)}
+    with cf.ThreadPoolExecutor(24) as ex:
+        for (y, c), D in ex.map(one, jobs):
+            if not D or not D.get("scores"):
+                continue
+            ab = let_dates(D.get("tourn_dates", ""))
+            if not ab or date.fromisoformat(ab[1]) < TODAY - timedelta(days=30):
+                continue
+            loc = " · ".join(x for x in [D.get("course_name", ""), D.get("course_city", ""), D.get("course_country", "")] if x)
+            idx[f"{y}/{c}"] = {"n": (D.get("full_name") or D.get("short_name") or "").strip(), "a": ab[0], "b": ab[1], "loc": loc}
+    estado["let_idx"] = idx
+    log(f"LET: {len(idx)} torneos publicados en el último mes o por venir")
+
+
+def let_name(ev, code, y):
+    n = ev["n"]
+    if code.startswith("Q"):
+        if re.search(r"final", n, re.I):
+            return f"Escuela del LET (Lalla Aicha Q-School) · Fase final {y}"
+        sede = ev["loc"].split(" · ")[0]
+        return f"Escuela del LET (Lalla Aicha Q-School) · Fase previa {y}" + (f" ({sede})" if sede else "")
+    return f"{n} (LET)" if "LET" not in n else n
+
+
+def run_let_scan(cfg, pls, auto, estado):
+    """Cualquier torneo del LET o de su Escuela en el que esté inscrita una de nuestras jugadoras aparece solo
+    en su calendario (como «Próximo») y luego con su resultado, sin apuntarlo a mano."""
+    daily(estado, "let_indice", lambda: let_index(estado))
+    known = {(int(f["year"]), str(f["tid"])) for f in cfg.get("let", [])}
+    extra = []
+    for key, ev in sorted(estado.get("let_idx", {}).items()):
+        y, code = key.split("/")
+        y = int(y)
+        if (y, code) in known:
+            continue
+        a, b = d(ev["a"]), d(ev["b"])
+        if not (a - timedelta(days=21) <= TODAY <= b + timedelta(days=3)) and "--temporada" not in ARGS:
+            continue
+        try:
+            E = let_feed(y, code)["scores"]["scores_entry"]
+        except Exception as e:
+            auto["errores"].append(f"LET {key}: {e}")
+            continue
+        hits = [p for p in pls if any(let_same(p["n"], e) for e in E)]
+        if not hits:
+            continue
+        eid = f"let{y % 100}{code.lower()}"
+        web = f"https://ladieseuropeantour.com/tourschool?id={y}" if code.startswith("Q") else \
+              f"https://ladieseuropeantour.com/tournaments-information/{code}/{y}"
+        rec = {"id": eid, "n": let_name(ev, code, y), "a": ev["a"], "b": ev["b"], "loc": ev["loc"], "fmt": "stroke", "ind": True, "src": web}
+        for p in hits:
+            if p["mode"] == "ncaa":
+                lst = auto["ev"]["ncaa"].setdefault(p["u"], [])
+                cur = next((x for x in lst if x["id"] == eid), None)
+                if not cur:
+                    cur = dict(rec, only=[])
+                    lst.append(cur)
+                cur.update({k: v for k, v in rec.items() if k != "id"})
+                if p["id"] not in cur["only"]:
+                    cur["only"].append(p["id"])
+            else:
+                cur = next((x for x in auto["ev"]["nac"] if x["id"] == eid), None)
+                if cur:
+                    cur.update(rec)
+                else:
+                    auto["ev"]["nac"].append(dict(rec))
+            ins = auto.setdefault("inscr", {}).setdefault(p["mode"], {}).setdefault(p["id"], [])
+            if eid not in ins:
+                ins.append(eid)
+                log(f"LET: {p['n']} inscrita en {rec['n']} ({ev['a']})")
+        extra.append({"event": eid, "year": y, "tid": code, "a": ev["a"], "b": ev["b"], "web": web,
+                      "only": {p["id"] for p in hits}, "_E": E})
+    run_let({"let": extra}, pls, auto)
 
 
 # ------------------------------------------------------------------- WAGR
@@ -734,7 +865,7 @@ def main():
         auto.setdefault(k, v)
     auto["res"].setdefault("ncaa", {}); auto["res"].setdefault("nac", {})
     old_upd = auto.get("upd")
-    before = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl", "fix") if k in auto}, sort_keys=True)
+    before = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl", "fix", "inscr") if k in auto}, sort_keys=True)
     auto["errores"] = []
     pls, sched = site_data()
     # NCAA y Nacional no se mezclan nunca: una jugadora de la NCAA no puede figurar también en la lista nacional,
@@ -752,6 +883,7 @@ def main():
     merge_dups(sched, auto)
     for name, fn in [("Clippd", lambda: run_clippd(cfg, pls, sched, auto, estado)),
                      ("LET", lambda: run_let(cfg, pls, auto)),
+                     ("LET torneos", lambda: run_let_scan(cfg, pls, auto, estado)),
                      ("WAGR", lambda: run_wagr(pls, auto)),
                      ("RFEG", lambda: run_lgs(cfg, pls, auto)),
                      ("RFEG torneos", lambda: run_rfeg_scan(pls, auto, estado)),
@@ -766,7 +898,7 @@ def main():
 
     auto["upd"] = f"{TODAY.day} {MES[TODAY.month - 1]}"
     auto["rev"] = NOW.isoformat(timespec="seconds")
-    changed = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl")}, sort_keys=True) != before
+    changed = json.dumps({k: auto[k] for k in ("res", "ev", "wagr", "wh", "team", "rank_girl", "fix", "inscr") if k in auto}, sort_keys=True) != before
     if "--prueba" in ARGS:
         Path("/tmp/auto_prueba.json").write_text(json.dumps(auto, ensure_ascii=False))
         log("Prueba: no se escribe nada (resultado en /tmp/auto_prueba.json).")
