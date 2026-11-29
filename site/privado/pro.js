@@ -129,7 +129,7 @@
       /* reparto de vueltas */
       const dist = [
         { l: "Bajo par", n: tpsAll.filter(t => t < 0).length, c: "var(--pu)" },
-        { l: "Par a +2", n: tpsAll.filter(t => t >= 0 && t <= 2).length, c: "var(--pa)" },
+        { l: "Par a +2", n: tpsAll.filter(t => t >= 0 && t <= 2).length, c: "var(--pn, var(--pa))" },
         { l: "+3 a +5", n: tpsAll.filter(t => t >= 3 && t <= 5).length, c: "var(--pw)" },
         { l: "+6 o más", n: tpsAll.filter(t => t >= 6).length, c: "var(--po)" },
       ];

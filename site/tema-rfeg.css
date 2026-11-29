@@ -52,9 +52,9 @@ html.rfeg .nav button[aria-current="true"] b,html.rfeg .nav button[aria-current=
 html.rfeg header.top .brand b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#E62831;box-shadow:10px 0 0 #FAC844!important;margin:0 18px 1px 0;vertical-align:middle}
 
 /* dashboard «Resumen» */
-html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#FAF8F6;--pl:#E2DDD6;--pt:#1C1917;--pm:#6B645D;--pa:#D41F28;--pa2:#E0A800;--pu:#1E7B45;--po:#D41F28;--pw:#E0A800;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#F0EDE8;--zero:rgba(28,25,23,.25);background:transparent!important;border:0;padding:6px 0 0;overflow:visible}
-html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#1A1715;--pc2:#211D1A;--pl:rgba(255,255,255,.10);--pt:#F5F3F0;--pm:#B4ADA5;--pa:#FF5A60;--pa2:#FAC844;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:transparent;--pc:#1A1715;--pc2:#211D1A;--pl:rgba(255,255,255,.10);--pt:#F5F3F0;--pm:#B4ADA5;--pa:#FF5A60;--pa2:#FAC844;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}}
+html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#FAF8F6;--pl:#E2DDD6;--pt:#1C1917;--pm:#6B645D;--pa:#D41F28;--pa2:#E0A800;--pn:#3F3A35;--pu:#1E7B45;--po:#D41F28;--pw:#E0A800;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#F0EDE8;--zero:rgba(28,25,23,.25);background:transparent!important;border:0;padding:6px 0 0;overflow:visible}
+html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#1A1715;--pc2:#211D1A;--pl:rgba(255,255,255,.10);--pt:#F5F3F0;--pm:#B4ADA5;--pa:#FF5A60;--pa2:#FAC844;--pn:#D9D3CC;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:transparent;--pc:#1A1715;--pc2:#211D1A;--pl:rgba(255,255,255,.10);--pt:#F5F3F0;--pm:#B4ADA5;--pa:#FF5A60;--pa2:#FAC844;--pn:#D9D3CC;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}}
 html.rfeg .pro::before,html.rfeg .pr-live{display:none}
 html.rfeg .pr-tabs{background:var(--line);border-color:transparent}
 html.rfeg .pr-tabs a{color:var(--fg2)}
