@@ -60,7 +60,7 @@
       const pts = rows.flatMap(r => r.L.filter(x => x.tp != null && x.date).map(x => ({ d: x.date, tp: x.tp, n: r.p.n, ev: x.event || "" })));
       if (pts.length < 3) return `<p class="pr-mut">Hacen falta más vueltas para ver el ritmo del grupo.</p>`;
       pts.sort((a, b) => a.d.localeCompare(b.d));
-      const t0 = tms(pts[0].d), t1 = Math.max(tms(pts[pts.length - 1].d), t0 + 864e5), W = 1000, H = 250, L = 42, Rr = 10, T = 12, B = 26;
+      const t0 = tms(pts[0].d), t1 = Math.max(tms(pts[pts.length - 1].d), t0 + 864e5), W = 1000, H = 330, L = 42, Rr = 10, T = 12, B = 26;
       const sv = pts.map(p => p.tp).sort((a, b) => a - b), q = x => sv[Math.round(x * (sv.length - 1))];
       const lo = Math.min(-4, Math.floor(q(0.02))), hi = Math.max(6, Math.ceil(q(0.98))), clip = v => Math.max(lo, Math.min(hi, v)), step = hi - lo > 16 ? 4 : 2;
       const X = d => L + ((tms(d) - t0) / (t1 - t0)) * (W - L - Rr), Y = v => T + ((clip(v) - lo) / (hi - lo)) * (H - T - B);
@@ -164,7 +164,7 @@
         return `<td style="--p:${p.toFixed(2)}" title="Mejor que el ${Math.round(p * 100)} % del grupo">${txt}</td>`;
       };
 
-      const feed = allR.slice(-7).reverse();
+      const feed = allR.slice(-6).reverse();
       const card = (cls, body) => `<section class="pr-c ${cls}">${body}</section>`;
       const head = (t, s) => `<div class="pr-h3"><h3>${t}</h3>${s ? `<span>${s}</span>` : ""}</div>`;
 
