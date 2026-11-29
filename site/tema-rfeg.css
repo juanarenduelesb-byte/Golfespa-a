@@ -36,8 +36,6 @@ html.rfeg .glass{background:var(--glass)!important;backdrop-filter:blur(30px) sa
 html.rfeg h1,html.rfeg h2{letter-spacing:-.025em!important;font-family:var(--font-display)!important;color:var(--fg)}
 html.rfeg .kpi{background:var(--glass-strong)!important;border:1px solid var(--glass-edge)}
 html.rfeg .chip.acc,html.rfeg .pill{background:var(--accent-soft);color:var(--accent)}
-/* franja del escudo arriba: azul · oro · rojo */
-html.rfeg body::before{content:"";position:fixed;left:0;right:0;top:0;height:4px;z-index:9999;pointer-events:none;background:linear-gradient(90deg,var(--blue) 0 50%,#FAC844 50% 75%,#E62831 75%)}
 
 /* controles segmentados: el elegido, relleno azul (sólido) */
 html.rfeg .seg{background:var(--line)!important}
