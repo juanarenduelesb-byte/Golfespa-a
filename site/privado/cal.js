@@ -206,7 +206,7 @@ window.CalPage = function (C) {
   }
 
   /* ---------- ficha de un torneo ---------- */
-  const REC = { buenavista: "buenavista", hilversum: "hilversum", rungsted: "rungsted", lausanne: "lausanne", morfontaine: "morfontaine" };
+  const REC = { buenavista: "buenavista", hilversum: "hilversum", rungsted: "rungsted", lausanne: "lausanne", morfontaine: "morfontaine", rabat: "rabat" };
   const tabs = (pool, ev, on) => REC[ev.course] ? `<div class="seg" aria-label="Vista del torneo" style="margin:0 0 14px"><button data-go="#/${pool}/cal/${ev.id}" aria-pressed="${on === "ficha"}">Ficha del torneo</button><button data-go="#/${pool}/cal/${ev.id}/rec" aria-pressed="${on === "rec"}">Recorrido</button></div>` : "";
   function recView(pool, ev, $app, shell, bindShell) {
     const K = course(ev), c = K.c, id = REC[ev.course];

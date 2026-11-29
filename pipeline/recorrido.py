@@ -63,11 +63,11 @@ def main(cid, w, s, e, n, only=None):
     # el mar solo se dibuja cuando la costa forma parte del campo (Buenavista); en los demás se ignora
     out["coast"] = [[q for q in poly if x0 - 400 <= q[0] <= x1 + 400 and y0 - 400 <= q[1] <= y1 + 400] for poly in out["coast"]] if cid == "buenavista" else []
     box = [round(x0), round(y0), round(x1), round(y1)]
-    res = {"id": cid, "box": box, "inland": cid != "buenavista", "attribution": "© OpenStreetMap contributors (ODbL)", "holes": holes, "f": out}
+    res = {"id": cid, "box": box, "inland": cid != "buenavista", "attribution": os.environ.get("REC_ATTR", "© OpenStreetMap contributors (ODbL)"), "holes": holes, "f": out}
     path = os.path.join(ROOT, "site", "privado", "rec", f"{cid}.js")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        f.write("/* generado por pipeline/recorrido.py · datos © OpenStreetMap contributors (ODbL) */\n"
+        f.write("/* generado por pipeline/recorrido.py · " + res["attribution"] + " */\n"
                 f"(window.REC=window.REC||{{}})[{json.dumps(cid)}]=" + json.dumps(res, separators=(",", ":")) + ";\n")
     print(cid, len(holes), "hoyos", {k: len(v) for k, v in out.items()}, os.path.getsize(path) // 1024, "KB")
 
