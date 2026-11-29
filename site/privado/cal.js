@@ -124,6 +124,63 @@ window.CalPage = function (C) {
       <div class="sc2-foot"><span class="sc2-key"><i class="p3"></i>Par 3</span><span class="sc2-key"><i class="p4"></i>Par 4</span><span class="sc2-key"><i class="p5"></i>Par 5</span>
         <span class="muted">Las barras de salida del torneo las fija el comité; ${esc(teeName(K.probable.n).toLowerCase())} son las más probables. Distancias pasadas de yardas a metros.</span></div>`;
   }
+  /* tu tarjeta: apuntar golpes y putts hoyo a hoyo; se guarda en este navegador */
+  const MCK = id => "esp-card-" + id;
+  const mcGet = id => { try { const o = JSON.parse(localStorage.getItem(MCK(id)) || "{}"); return { s: o.s || [], p: o.p || [] }; } catch (e) { return { s: [], p: [] }; } };
+  const mcSet = (id, o) => { try { localStorage.setItem(MCK(id), JSON.stringify(o)); } catch (e) {} };
+  const mcCls = (sc, par) => { if (!sc) return ""; const d = sc - par; return d <= -2 ? "eg" : d === -1 ? "bd" : d === 0 ? "" : d === 1 ? "bg" : "db"; };
+  function myCard(ev, K) {
+    const c = K.c, t = K.tee, st = mcGet(ev.id);
+    const half = (a, b, lab, code) => {
+      const idx = Array.from({ length: b - a }, (_, i) => a + i);
+      const cells = (fn, cls = "") => idx.map(i => `<div class="sc2-c ${cls}">${fn(i)}</div>`).join("");
+      return `<div class="sc2-g mc-g">
+        <div class="sc2-l">Hoyo</div>${cells(i => i + 1, "sc2-h")}<div class="sc2-c sc2-tot sc2-h">${lab}</div>
+        <div class="sc2-l">Par</div>${cells(i => `<span class="sc2-par p${c.pars[i]}">${c.pars[i]}</span>`)}<div class="sc2-c sc2-tot"><b>${idx.reduce((x, i) => x + c.pars[i], 0)}</b></div>
+        <div class="sc2-l">Metros</div>${cells(i => t.m[i], "sc2-m mc-mt")}<div class="sc2-c sc2-tot sc2-m"><b>${nf(idx.reduce((x, i) => x + t.m[i], 0))}</b></div>
+        <div class="sc2-l mc-strong">Golpes</div>${cells(i => `<input class="mc-in ${mcCls(+st.s[i], c.pars[i])}" type="number" inputmode="numeric" min="1" max="15" data-mc="s" data-i="${i}" value="${st.s[i] || ""}" aria-label="Golpes hoyo ${i + 1}">`, "mc-row")}<div class="sc2-c sc2-tot mc-big" data-mct="s${code}">–</div>
+        <div class="sc2-l">Putts</div>${cells(i => `<input class="mc-pt" type="number" inputmode="numeric" min="0" max="9" data-mc="p" data-i="${i}" value="${st.p[i] || ""}" aria-label="Putts hoyo ${i + 1}">`, "mc-row2")}<div class="sc2-c sc2-tot" data-mct="p${code}">–</div>
+      </div>`;
+    };
+    return `<div class="sc2-head"><div><h3>Tu tarjeta</h3><div class="muted">Par ${K.par} · ${nf(t.tot)} m desde las barras ${esc(teeName(t.n).toLowerCase())}</div></div>
+        <div class="seg sc2-tees" aria-label="Barras de salida">${c.tees.map(x => `<button data-tee="${esc(x.n)}" aria-pressed="${x.n === t.n}"><i style="background:${TEECOL[teeName(x.n)] || "var(--fg3)"}"></i>${esc(teeName(x.n))}</button>`).join("")}</div></div>
+      <div class="mc-stats">
+        <div class="mc-st"><span>Golpes</span><b data-mcs="tot">–</b><small data-mcs="played">0/18 hoyos</small></div>
+        <div class="mc-st dark"><span>Resultado</span><b data-mcs="par">–</b><small>sobre el par jugado</small></div>
+        <div class="mc-st"><span>Birdies o mejor</span><b data-mcs="bir">–</b><small data-mcs="mix">0 pares · 0 bogeys+</small></div>
+        <div class="mc-st"><span>Putts</span><b data-mcs="put">–</b><small data-mcs="pavg">– por hoyo</small></div>
+      </div>
+      <div class="sc2-wrap">${half(0, 9, "Ida", "i")}${half(9, 18, "Vuelta", "v")}</div>
+      <div class="sc2-foot"><span class="sc2-key"><i class="mc-k eg"></i>Eagle</span><span class="sc2-key"><i class="mc-k bd"></i>Birdie</span><span class="sc2-key"><i class="mc-k bg"></i>Bogey</span><span class="sc2-key"><i class="mc-k db"></i>Doble+</span>
+        <span class="muted">Se guarda en este navegador.</span><button class="btn sm" data-mcclear>Vaciar tarjeta</button></div>`;
+  }
+  function bindMyCard(root, ev, K) {
+    if (!root) return;
+    const pars = K.c.pars;
+    const calc = () => {
+      const st = mcGet(ev.id), n = i => { const v = parseInt(st.s[i], 10); return isNaN(v) ? null : v; }, pn = i => { const v = parseInt(st.p[i], 10); return isNaN(v) ? null : v; };
+      const sum = (a, b, f) => { let x = 0, any = false; for (let i = a; i < b; i++) { const v = f(i); if (v != null) { x += v; any = true; } } return any ? x : "–"; };
+      const set = (sel, v) => { const e = root.querySelector(sel); if (e) e.textContent = v; };
+      set('[data-mct="si"]', sum(0, 9, n)); set('[data-mct="sv"]', sum(9, 18, n)); set('[data-mct="pi"]', sum(0, 9, pn)); set('[data-mct="pv"]', sum(9, 18, pn));
+      const done = pars.map((p, i) => ({ p, s: n(i) })).filter(x => x.s != null);
+      const tot = done.reduce((a, x) => a + x.s, 0), diff = tot - done.reduce((a, x) => a + x.p, 0);
+      const pl = pars.map((_, i) => pn(i)).filter(v => v != null), pt = pl.reduce((a, b) => a + b, 0);
+      set('[data-mcs="tot"]', done.length ? tot : "–"); set('[data-mcs="played"]', `${done.length}/18 hoyos`);
+      set('[data-mcs="par"]', !done.length ? "–" : diff === 0 ? "Par" : (diff > 0 ? "+" : "−") + Math.abs(diff));
+      set('[data-mcs="bir"]', done.length ? done.filter(x => x.s < x.p).length : "–");
+      set('[data-mcs="mix"]', `${done.filter(x => x.s === x.p).length} pares · ${done.filter(x => x.s > x.p).length} bogeys+`);
+      set('[data-mcs="put"]', pl.length ? pt : "–"); set('[data-mcs="pavg"]', `${pl.length ? (pt / pl.length).toFixed(1).replace(".", ",") : "–"} por hoyo`);
+    };
+    root.querySelectorAll("[data-mc]").forEach(inp => inp.addEventListener("input", () => {
+      const st = mcGet(ev.id), k = inp.dataset.mc, i = +inp.dataset.i;
+      st[k][i] = inp.value.replace(/\D/g, "").slice(0, 2); mcSet(ev.id, st);
+      if (k === "s") inp.className = "mc-in " + mcCls(+st.s[i], pars[i]);
+      calc();
+    }));
+    const clr = root.querySelector("[data-mcclear]");
+    if (clr) clr.addEventListener("click", () => { mcSet(ev.id, { s: [], p: [] }); root.querySelectorAll("[data-mc]").forEach(i => { i.value = ""; if (i.dataset.mc === "s") i.className = "mc-in"; }); calc(); });
+    calc();
+  }
   function holeStrip(K) {
     const max = Math.max(...K.tee.m);
     return `<div class="hstrip" role="img" aria-label="Metros de cada hoyo">${K.tee.m.map((m, i) => `<div class="hs p${K.c.pars[i]}" title="Hoyo ${i + 1} · par ${K.c.pars[i]} · ${m} m"><b style="height:${Math.round(18 + 82 * m / max)}%"></b><span>${i + 1}</span></div>`).join("")}</div>
@@ -214,9 +271,11 @@ window.CalPage = function (C) {
           <p class="muted" style="font-size:11.5px;margin-top:12px">Fuentes: ${c.src.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(" · ")}. Las barras de longitud, precisión, greens, viento y agua son nuestra lectura de esas descripciones.</p>
         </section>
       </div>
-      <section class="card glass sc2-card">${scorecardPro(K)}</section>`;
+      <section class="card glass sc2-card">${scorecardPro(K)}</section>
+      <section class="card glass sc2-card mc-card">${myCard(ev, K)}</section>`;
     $app.innerHTML = shell("cal", html);
     bindShell();
+    bindMyCard($app.querySelector(".mc-card"), ev, K);
     const re = () => { const y = scrollY; detail(pool, ev, focus, $app, shell, bindShell); scrollTo(0, y); };
     $app.querySelectorAll("[data-tee]").forEach(b => b.addEventListener("click", () => { H.tee[ev.id] = b.dataset.tee; re(); }));
     const how = $app.querySelector("details.how"); if (how) how.addEventListener("toggle", () => (H.how = how.open));

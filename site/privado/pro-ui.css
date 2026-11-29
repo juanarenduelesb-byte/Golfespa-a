@@ -342,3 +342,32 @@ html[data-theme="dark"] .sc2-par.p3{color:#FAC844}html[data-theme="dark"] .sc2-p
 @media(max-width:760px){.rec-who{left:10px;right:10px;top:auto;bottom:86px;width:auto}.rec-top{max-width:none}}
 .rec-stage{height:calc(100vh - 290px);max-height:780px;scroll-margin-top:96px}
 .rec-head{margin-top:0}
+
+/* tu tarjeta (golpes y putts) */
+.mc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.mc-st{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:16px;background:var(--line)}
+.mc-st span,.mc-st small{font-size:11.5px;color:var(--fg3)}
+.mc-st b{font-size:26px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.mc-st.dark{background:var(--fg)}.mc-st.dark b{color:var(--bg)}.mc-st.dark span,.mc-st.dark small{color:color-mix(in srgb,var(--bg) 70%,transparent)}
+.mc-g .sc2-l:first-child{height:38px;align-items:center;padding:0 0 0 18px;border-top:0}
+.mc-g .sc2-c.sc2-h:nth-child(2){border-top:0}
+.mc-g>.sc2-c:nth-child(-n+11){border-top:0}
+.mc-mt{font-weight:500;color:var(--fg3);font-size:12.5px}
+.mc-strong{color:var(--fg)!important}
+.mc-row,.mc-g .sc2-l.mc-strong,.mc-big{height:54px}
+.mc-row2{height:46px}
+.mc-big{font-size:17px}
+.mc-in,.mc-pt{-moz-appearance:textfield;appearance:textfield;text-align:center;font:inherit;font-variant-numeric:tabular-nums;color:var(--fg);padding:0;margin:0}
+.mc-in::-webkit-inner-spin-button,.mc-in::-webkit-outer-spin-button,.mc-pt::-webkit-inner-spin-button,.mc-pt::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.mc-in{width:38px;height:38px;box-sizing:border-box;border-radius:12px;border:1px solid var(--line2);background:var(--card,transparent);font-weight:650;font-size:15px;transition:background .2s,border-radius .2s,color .2s}
+.mc-pt{width:32px;height:32px;border:0;border-radius:10px;background:var(--line);font-size:12.5px;font-weight:500;color:var(--fg2)}
+.mc-in:focus-visible,.mc-pt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mc-in.eg{border:0;border-radius:50%;background:#D41F28;color:#fff}
+.mc-in.bd{border:1.5px solid #D41F28;border-radius:50%;background:color-mix(in srgb,#D41F28 12%,transparent);color:#B3141C}
+.mc-in.bg{border:0;border-radius:9px;background:var(--line2)}
+.mc-in.db{border:0;border-radius:9px;background:var(--fg);color:var(--bg)}
+html[data-theme="dark"] .mc-in.bd{color:#FF6B70}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]) .mc-in.bd{color:#FF6B70}}
+.mc-k.eg{background:#D41F28!important;border-radius:50%!important}.mc-k.bd{background:color-mix(in srgb,#D41F28 14%,transparent)!important;box-shadow:inset 0 0 0 1.5px #D41F28;border-radius:50%!important}.mc-k.bg{background:var(--line2)!important}.mc-k.db{background:var(--fg)!important}
+.mc-card .sc2-foot .muted{flex:1;text-align:right}
+@media(max-width:760px){.mc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mc-card .sc2-foot .muted{text-align:left}}
