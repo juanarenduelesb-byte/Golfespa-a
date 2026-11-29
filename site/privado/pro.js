@@ -194,7 +194,7 @@
           ${card("s12", `${head("Clasificación", "media sobre el par · pulsa una jugadora para ver su dashboard")}
             <div class="pr-lb"><div class="pr-lr hd"><span>#</span><span>Jugadora</span><span class="n">Media</span><span class="n">Últ. 5</span><span class="n">Mejor</span><span class="n">σ</span><span>Greenes</span><span>Calles</span><span>Scrambling</span><span class="n">Putts</span><span>Tendencia</span></div>
             ${rows.map((r, i) => { const d = r.l5 == null ? null : r.l5 - r.avg; return `<a class="pr-lr" style="--i:${i}" href="#/${md}/p/${r.p.id}">
-              <span class="rk ${i < 3 ? "top" : ""}">${i + 1}</span>
+              <span class="rk ${i < 3 ? "lead" : ""}">${i + 1}</span>
               <span class="pl">${avatar(r.p, md, "sm")}<span><b>${esc(r.p.n)}</b><small>${esc(groupOf(md, r.p) || "")} · ${r.tps.length} vueltas</small></span></span>
               <span class="n big ${r.avg <= 0 ? "u" : ""}">${sgn(r.avg, 2)}</span>
               <span class="n">${r.l5 == null ? `<span class="pr-mut">—</span>` : `${sgn(r.l5, 1)} <i class="${d < -0.3 ? "up" : d > 0.3 ? "dn" : "eq"}">${d < -0.3 ? "▲" : d > 0.3 ? "▼" : "•"}</i>`}</span>
