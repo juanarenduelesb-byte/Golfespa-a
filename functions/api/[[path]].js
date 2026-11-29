@@ -12,6 +12,7 @@ const COOKIE = "gs_ses";
 
 // Histórico de España en los Europeos por equipos (sale de pipeline/ega.py). Va dentro de la función, no como archivo público.
 import EGA from "../../lib/ega.json";
+import GEO from "../../lib/meteo_geo.json";
 
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -237,6 +238,60 @@ async function delCoach(env, req, k) {
   return json({ ok: true });
 }
 
+/* ---------- meteorología del campo (Open-Meteo, sin clave). Solo se envían las coordenadas del campo. ---------- */
+const DAY = 86400000;
+const SECT = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+const iso = d => d.toISOString().slice(0, 10);
+function playHours(h) { // horas de juego 8–19 h locales
+  const out = [];
+  h.time.forEach((t, i) => { const hr = +t.slice(11, 13); if (hr >= 8 && hr <= 19) out.push({ d: t.slice(0, 10), t: h.temperature_2m[i], p: h.precipitation[i] || 0, w: h.wind_speed_10m[i], dir: h.wind_direction_10m[i], g: h.wind_gusts_10m[i], pp: h.precipitation_probability ? h.precipitation_probability[i] : null }); });
+  return out;
+}
+function windStats(H) {
+  let x = 0, y = 0, w = 0; const sec = new Array(8).fill(0);
+  H.forEach(o => { if (o.w == null || o.dir == null) return; const r = o.dir * Math.PI / 180; x += o.w * Math.sin(r); y += o.w * Math.cos(r); w += o.w; sec[Math.round(o.dir / 45) % 8] += 1; });
+  const n = H.filter(o => o.w != null).length || 1, tot = sec.reduce((a, b) => a + b, 0) || 1;
+  const dir = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360, steady = Math.hypot(x, y) / (w || 1); // 1 = siempre del mismo lado
+  const top = sec.indexOf(Math.max(...sec));
+  return { speed: w / n, dir: Math.round(dir), main: top * 45, mainName: SECT[top], steady, rose: sec.map(v => v / tot), gust: H.reduce((a, o) => a + (o.g || 0), 0) / n };
+}
+async function om(url) {
+  const cache = caches.default, key = new Request(url);
+  let r = await cache.match(key);
+  if (!r) {
+    r = await fetch(url, { headers: { "user-agent": "golf-espanolas (area privada)" } });
+    if (!r.ok) throw new Error("meteo " + r.status);
+    r = new Response(r.body, r); r.headers.set("cache-control", url.includes("archive") ? "max-age=604800" : "max-age=3600");
+    await cache.put(key, r.clone());
+  }
+  return r.json();
+}
+async function meteo(url) {
+  const ev = GEO.events[url.searchParams.get("ev") || ""]; if (!ev) return json({ error: "Torneo no válido" }, 400);
+  const c = GEO.courses[ev.course]; if (!c) return json({ error: "Campo sin ubicación" }, 404);
+  const H = "temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m";
+  const a = new Date(ev.a + "T12:00:00Z"), b = new Date(ev.b + "T12:00:00Z"), now = new Date();
+  const base = { course: ev.course, lat: c.lat, lon: c.lon, a: ev.a, b: ev.b, source: "Open-Meteo" };
+  if (a - now < 15 * DAY && b - now > -DAY) { // previsión real: hasta 16 días
+    const j = await om(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&hourly=${H},precipitation_probability&timezone=auto&forecast_days=16&wind_speed_unit=kmh`);
+    const P = playHours(j.hourly), days = [];
+    for (let d = new Date(a); d <= b; d = new Date(+d + DAY)) {
+      const k = iso(d), hs = P.filter(o => o.d === k); if (!hs.length) continue;
+      days.push({ date: k, tmin: Math.min(...hs.map(o => o.t)), tmax: Math.max(...hs.map(o => o.t)), temp: hs.reduce((s, o) => s + o.t, 0) / hs.length, rain: hs.reduce((s, o) => s + o.p, 0), prob: Math.max(...hs.map(o => o.pp || 0)), gustMax: Math.max(...hs.map(o => o.g || 0)), ...windStats(hs) });
+    }
+    return json({ ...base, mode: "forecast", days }, 200, { "cache-control": "private, max-age=1800" });
+  }
+  // lo normal en esas fechas: los últimos 10 años, del día antes al día después del torneo
+  const y1 = now.getUTCFullYear() - 1, ys = Array.from({ length: 10 }, (_, i) => y1 - i);
+  const md = d => iso(d).slice(5), sa = md(new Date(+a - DAY)), sb = md(new Date(+b + DAY));
+  const res = await Promise.all(ys.map(y => om(`https://archive-api.open-meteo.com/v1/archive?latitude=${c.lat}&longitude=${c.lon}&start_date=${y}-${sa}&end_date=${y}-${sb}&hourly=${H}&timezone=auto&wind_speed_unit=kmh`).catch(() => null)));
+  const P = res.filter(Boolean).flatMap(j => playHours(j.hourly));
+  if (!P.length) return json({ error: "Sin datos de meteorología" }, 502);
+  const byDay = {}; P.forEach(o => { (byDay[o.d] = byDay[o.d] || []).push(o); });
+  const D = Object.values(byDay), wet = D.filter(h => h.reduce((s, o) => s + o.p, 0) >= 1).length, windy = D.filter(h => h.reduce((s, o) => s + o.w, 0) / h.length >= 20).length;
+  return json({ ...base, mode: "climate", years: [ys[ys.length - 1], ys[0]], days: D.length, temp: P.reduce((s, o) => s + o.t, 0) / P.length, tmax: D.reduce((s, h) => s + Math.max(...h.map(o => o.t)), 0) / D.length, wetDays: wet / D.length, windyDays: windy / D.length, ...windStats(P) }, 200, { "cache-control": "private, max-age=86400" });
+}
+
 export async function onRequest(ctx) {
   const { request: req, env } = ctx;
   const url = new URL(req.url);
@@ -249,6 +304,7 @@ export async function onRequest(ctx) {
     if (!ses) return json({ error: "Sesión caducada o no iniciada" }, 401);
     if (path === "/api/me") return json({ ok: true, exp: ses.exp });
     if (path === "/api/ega" && req.method === "GET") return json(EGA);
+    if (path === "/api/meteo" && req.method === "GET") return await meteo(url);
     if (path === "/api/coach" && req.method === "GET") return await listCoach(env, url);
     let mc = path.match(/^\/api\/coach\/(.+)$/);
     if (mc && req.method === "PUT") return await putCoach(env, req, decodeURIComponent(mc[1]));

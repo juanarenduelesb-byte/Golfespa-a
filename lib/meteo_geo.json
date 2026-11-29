@@ -1,0 +1,87 @@
+{
+ "courses": {
+  "buenavista": {
+   "lat": 28.372,
+   "lon": -16.864
+  },
+  "hilversum": {
+   "lat": 52.2,
+   "lon": 5.21
+  },
+  "rungsted": {
+   "lat": 55.877,
+   "lon": 12.534
+  },
+  "lausanne": {
+   "lat": 46.562,
+   "lon": 6.672
+  },
+  "morfontaine": {
+   "lat": 49.146,
+   "lon": 2.599
+  },
+  "waterloo": {
+   "lat": 50.693,
+   "lon": 4.448
+  },
+  "woburn": {
+   "lat": 51.9965,
+   "lon": -0.665
+  },
+  "santaelena": {
+   "lat": 37.756,
+   "lon": -1.194
+  },
+  "rabat": {
+   "lat": 33.917,
+   "lon": -6.838
+  }
+ },
+ "events": {
+  "patsy27": {
+   "course": "buenavista",
+   "a": "2027-01-06",
+   "b": "2027-01-08"
+  },
+  "reina27": {
+   "course": "santaelena",
+   "a": "2027-03-02",
+   "b": "2027-03-07"
+  },
+  "vagliano27": {
+   "course": "woburn",
+   "a": "2027-06-11",
+   "b": "2027-06-12"
+  },
+  "eltc27": {
+   "course": "hilversum",
+   "a": "2027-07-06",
+   "b": "2027-07-10"
+  },
+  "egtc27": {
+   "course": "rungsted",
+   "a": "2027-07-06",
+   "b": "2027-07-10"
+  },
+  "elac27": {
+   "course": "lausanne",
+   "a": "2027-07-21",
+   "b": "2027-07-24"
+  },
+  "eym27": {
+   "course": "waterloo",
+   "a": "2027-07-22",
+   "b": "2027-07-24"
+  },
+  "jvag27": {
+   "course": "morfontaine",
+   "a": "2027-08-20",
+   "b": "2027-08-21"
+  },
+  "watc27": {
+   "course": "rabat",
+   "a": "2027-10-06",
+   "b": "2027-10-09"
+  }
+ }
+}

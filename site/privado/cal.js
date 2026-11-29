@@ -239,6 +239,7 @@ window.CalPage = function (C) {
           <div class="card co-card"><label class="co-lab" for="co-pl">Jugadora</label>
             <select id="co-pl" class="co-sel"><option value="">Elige una jugadora…</option>${players.map(x => `<option value="${esc(x.p.id)}"${x.p.id === S.pid ? " selected" : ""}>${esc(x.p.n)}</option>`).join("")}</select>
             ${players.length ? "" : `<p class="muted" style="margin:8px 0 0">No hay jugadoras con Excel en este grupo para este torneo.</p>`}</div>
+          <div class="card co-card co-wx"><h3>Tiempo en el campo</h3><p class="muted" style="margin:6px 0 0">Cargando la meteorología…</p></div>
           <div class="card co-card co-cond"></div>
           <div class="card co-card co-plan" aria-live="polite"></div>
         </aside>
@@ -372,6 +373,42 @@ window.CalPage = function (C) {
       const add = el.querySelector("[data-add]");
       if (add) add.addEventListener("click", () => { const o = S.prac[S.pid] = S.prac[S.pid] || { rounds: [] }; if (o.rounds.length >= 6) return; o.rounds.push({ date: new Date().toISOString().slice(0, 10), drive: "", notes: "", holes: [] }); S.round = o.rounds.length - 1; save(`${ev.id}|r|${S.pid}`, o); renderPrac(); });
     }
+    /* --- meteorología del campo (lo normal en esas fechas o, a 16 días, la previsión) --- */
+    const DNAME = ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"];
+    const near45 = d => (Math.round(d / 45) % 8) * 45;
+    const dshort = k => { const d = new Date(k + "T12:00:00"); return d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" }); };
+    const rose = (r, main) => `<svg viewBox="-50 -50 100 100" class="co-wrose" aria-hidden="true"><circle r="46" class="o"/><circle r="23" class="o"/>${r.map((v, i) => { const a = i * 45 * Math.PI / 180, L = 8 + 38 * v / Math.max(...r), w = 9, x = Math.sin(a), y = -Math.cos(a), px = -y, py = x; return `<path class="${i * 45 === main ? "m" : ""}" d="M${(px * w / 2).toFixed(1)} ${(py * w / 2).toFixed(1)} L${(x * L).toFixed(1)} ${(y * L).toFixed(1)} L${(-px * w / 2).toFixed(1)} ${(-py * w / 2).toFixed(1)}Z"/>`; }).join("")}<text y="-38">N</text></svg>`;
+    function useWx(o) {
+      const rainC = o.rain == null ? (o.wetDays >= .5 ? "llovizna" : "seco") : o.rain >= 4 ? "lluvia" : o.rain >= .5 ? "llovizna" : "seco";
+      S.ctx = Object.assign({}, S.ctx, { wind: Math.round(o.speed), dir: near45(o.rain == null ? o.main : o.dir), gust: o.gust - o.speed >= 15, temp: Math.round(o.temp), rain: rainC, firm: o.rain != null && o.rain >= 4 ? "blandas" : S.ctx.firm });
+      renderCond(); if (S.view) S.view.setCtx(Object.assign({}, S.ctx)); save(ev.id + "|cond", S.ctx);
+      const el = $(".co-cond"); if (el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+    }
+    function renderWx(W, err) {
+      const el = $(".co-wx");
+      if (err || !W) { el.innerHTML = `<h3>Tiempo en el campo</h3><p class="muted" style="margin:6px 0 0">No se ha podido cargar la meteorología. Puedes poner las condiciones a mano.</p>`; return; }
+      const r0 = n => Math.round(n), srcl = `<p class="co-foot">Datos de <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>, de 8 a 19 h en el campo.</p>`;
+      if (W.mode === "forecast") {
+        el.innerHTML = `<div class="co-h"><h3>Previsión para el torneo</h3></div>
+          <div class="co-days">${W.days.map((d, i) => `<div class="co-day"><b>${esc(dshort(d.date))}</b>
+            <div class="co-dw"><span class="co-ar" style="--a:${near45(d.dir) + 180}deg" aria-hidden="true">↑</span>${r0(d.speed)} km/h <em>del ${DNAME[Math.round(d.dir / 45) % 8]}</em></div>
+            <div class="co-dm">Rachas ${r0(d.gustMax)} · ${r0(d.tmin)}–${r0(d.tmax)} °C · ${d.rain >= .2 ? `${d.rain.toFixed(1).replace(".", ",")} mm` : "sin lluvia"}${d.prob ? ` (${r0(d.prob)}%)` : ""}</div>
+            <button class="btn sm" data-wx="${i}">Usar este día</button></div>`).join("") || `<p class="muted">Todavía no hay previsión para estos días.</p>`}</div>${srcl}`;
+        el.querySelectorAll("[data-wx]").forEach(b => b.addEventListener("click", () => useWx(W.days[+b.dataset.wx])));
+        return;
+      }
+      const pct = v => Math.round(v * 100) + "%";
+      el.innerHTML = `<div class="co-h"><h3>Tiempo en el campo</h3></div>
+        <p class="co-sub" style="margin:0 0 10px">Lo normal en los días del torneo (${esc(range(W.a, W.b))}) en los últimos 10 años (${W.years[0]}–${W.years[1]}). La previsión de cada día aparece 16 días antes del torneo.</p>
+        <div class="co-wxg">${rose(W.rose, W.main)}
+          <div class="co-wxs"><div><span>Viento</span><b>${r0(W.speed)} km/h</b><em>sobre todo del ${DNAME[W.main / 45]}${W.steady >= .35 ? "" : ", cambiante"}</em></div>
+          <div><span>Rachas</span><b>${r0(W.gust)} km/h</b><em>${pct(W.windyDays)} de días con viento fuerte</em></div></div></div>
+        <div class="co-wxs two"><div><span>Temperatura</span><b>${r0(W.temp)} °C</b><em>máx. ${r0(W.tmax)} °C</em></div><div><span>Lluvia</span><b>${pct(W.wetDays)}</b><em>de los días llueve algo</em></div></div>
+        <button class="btn sm" data-wxn>Usar lo normal en el plan</button>${srcl}`;
+      el.querySelector("[data-wxn]").addEventListener("click", () => useWx(W));
+    }
+    api(`/api/meteo?ev=${encodeURIComponent(ev.id)}`).then(W => renderWx(W)).catch(() => renderWx(null, true));
+
     /* --- arranque --- */
     $("#co-pl").addEventListener("change", e => { S.pid = e.target.value; S.round = Math.max(0, rounds(S.pid).length - 1); try { sessionStorage.setItem("esp-coach-" + ev.id, S.pid); } catch (er) {} if (S.view) S.view.setPlayer(S.pid); renderPrac(); renderPlan(); });
     renderCond(); renderPlan(); renderPrac();

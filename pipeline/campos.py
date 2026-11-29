@@ -39,7 +39,7 @@ CAMPOS = {
         prec=0.5, greens=0.5, wind=0.3, water=0.1,
         about="El recorrido clásico del Royal Waterloo, muy valorado por los entendidos. Parkland amplio y largo, par 73 desde las barras de mujeres.",
         keys=["Par 73 de mujeres: cinco pares 5, se gana en ellos", "Campo largo de parque: pegar lejos ayuda", "Greens grandes; el putt largo cuenta"],
-        src=[("Hole19 (descripción del club)", "https://hole19golf.com/courses/royal-waterloo-golf-club-la-marache"), ("Tarjeta (GolfPass)", "https://www.golfpass.com/courses/23067-royal-waterloo-golf-club-the-marache-course/scorecard-and-layout")]),
+        src=[("La Marache: tarjeta y planos de los hoyos (club)", "https://www.rwgc.be/fr/la-marache")]),
     "woburn": dict(
         l="Woburn · Duchess", place="Woburn, Buckinghamshire (Inglaterra)", kind="Bosque de pinos", designer="Charles Lawrie (1979)", built=1979,
         prec=1.0, greens=0.7, wind=0.2, water=0.0,
@@ -93,7 +93,28 @@ EVENTS = [
          fmt="4 vueltas stroke play; cuentan las 2 mejores de 3 cada día.", target=5850),
 ]
 
+# Tarjetas oficiales del club cuando no coinciden con GolfPass (metros). Se comprueba que cada barra sume su total.
+OFICIAL = {
+    "waterloo": dict(  # tarjeta de La Marache publicada por el club (rwgc.be), barras belgas por número
+        pars=[4, 4, 5, 3, 5, 4, 3, 4, 4, 4, 4, 3, 4, 4, 3, 5, 5, 5],
+        si=[7, 5, 17, 9, 15, 3, 13, 11, 1, 16, 2, 6, 8, 4, 12, 18, 14, 10],  # columna «Ladies»
+        tees=[("Tee 63", [378, 314, 498, 169, 490, 410, 139, 322, 406, 296, 407, 170, 375, 352, 146, 430, 500, 470], 6272),
+              ("Tee 60", [365, 314, 479, 158, 471, 380, 139, 322, 392, 296, 375, 158, 365, 342, 146, 425, 481, 442], 6050),
+              ("Tee 56", [340, 304, 469, 147, 409, 353, 131, 314, 352, 276, 342, 142, 351, 321, 133, 418, 421, 419], 5642),
+              ("Tee 52", [302, 304, 463, 137, 409, 326, 125, 307, 342, 235, 327, 123, 306, 307, 124, 372, 415, 405], 5329),
+              ("Tee 48", [288, 281, 432, 112, 375, 304, 119, 300, 332, 235, 317, 100, 265, 289, 118, 363, 388, 366], 4984)],
+        ratings={"Tee 56": {"len": "5642 m", "cr": "75.0", "slope": "130"}, "Tee 52": {"len": "5329 m", "cr": "74.5", "slope": "132"}, "Tee 48": {"len": "4984 m", "cr": "72.1", "slope": "126"}}),
+}
+# Situación de cada campo (para la meteorología del panel del entrenador)
+GEO = {"buenavista": (28.372, -16.864), "hilversum": (52.200, 5.210), "rungsted": (55.877, 12.534), "lausanne": (46.562, 6.672),
+       "morfontaine": (49.146, 2.599), "waterloo": (50.693, 4.448), "woburn": (51.9965, -0.665), "santaelena": (37.756, -1.194), "rabat": (33.917, -6.838)}
+
 def build_course(k):
+    if k in OFICIAL:
+        o = OFICIAL[k]; c = dict(CAMPOS[k])
+        for n, m, tot in o["tees"]: assert sum(m) == tot, (k, n, sum(m), tot)
+        c.update({"pars": o["pars"], "si": o["si"], "tees": [{"n": n, "m": m, "tot": tot} for n, m, tot in o["tees"]], "ratings": o["ratings"]})
+        return c
     c = dict(CAMPOS[k]); g = GP[k]; sc = g["sc"]
     hdr = sc[0]; idx = [i for i, h in enumerate(hdr) if h.isdigit()]
     par = next(r for r in sc if r[0] == "Par")
@@ -116,5 +137,7 @@ out = {"source": "Calendario internacional 2027 de la EGA; tarjetas de GolfPass;
 path = os.path.join(ROOT, "site", "privado", "cal27.js")
 with open(path, "w", encoding="utf-8") as f:
     f.write("/* generado por pipeline/campos.py */\nwindow.CAL27=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
+geo = {"courses": {k: {"lat": v[0], "lon": v[1]} for k, v in GEO.items()}, "events": {e["id"]: {"course": e["course"], "a": e["a"], "b": e["b"]} for e in EVENTS}}
+with open(os.path.join(ROOT, "lib", "meteo_geo.json"), "w", encoding="utf-8") as f: json.dump(geo, f, ensure_ascii=False, indent=1)
 for k, c in out["courses"].items():
     print(k, sum(c["pars"]), [(t["n"], t["tot"]) for t in c["tees"]])
