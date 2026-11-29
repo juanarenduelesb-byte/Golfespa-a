@@ -407,3 +407,26 @@ html.lg.lg .rec-hud .lg-seg.lg-seg>[aria-pressed="true"],html.lg.lg .rec-hud .lg
 .bk-list .dot{width:9px;height:9px;border-radius:50%;flex:none}.dot.bunker{background:#f0e2bb}.dot.water{background:#69c3f0}
 .bk-gb,.bk-none{font-size:12px;opacity:.85;margin:0}.bk-tip{font-size:11px;opacity:.65}
 html.rfeg .rec-hud .seg.rt-tabs{background:rgba(255,255,255,.14)!important}
+/* móvil: la tarjeta entra entera en pantalla, sin desplazamiento lateral */
+@media(max-width:600px){
+  .sc2-head{display:block}
+  .sc2-head>div:first-child{margin-bottom:12px}
+  .sc2-tees.seg{display:grid;grid-template-columns:1fr 1fr;width:100%;box-sizing:border-box;border-radius:18px}
+  .sc2-tees button{justify-content:center;padding:8px 6px}
+  .sc2-wrap{overflow:hidden;border-radius:18px}
+  .sc2-g,.mc-g{grid-template-columns:58px repeat(9,minmax(0,1fr)) 44px;min-width:0}
+  .sc2-l,.mc-g .sc2-l:first-child{padding-left:8px;font-size:10px}
+  .sc2-c.sc2-m{font-size:11px;letter-spacing:-.02em}.sc2-c.sc2-tot.sc2-m{font-size:12px}.sc2-c.sc2-si{font-size:11px}
+  .sc2-c{font-size:12.5px}
+  .sc2-h{font-size:11.5px}
+  .sc2-tot.sc2-h{font-size:8.5px;letter-spacing:.02em}
+  .sc2-par{width:22px;height:22px;font-size:11.5px}
+  .mc-mt{font-size:11px}
+  .mc-in{width:calc(100% - 3px);max-width:34px;height:36px;border-radius:9px;font-size:14px}
+  .mc-pt{width:calc(100% - 3px);max-width:30px;height:30px;border-radius:8px;font-size:12px}
+  .mc-in.eg,.mc-in.bd{height:auto;aspect-ratio:1}
+  .mc-big{font-size:15px}
+  .mc-st{padding:11px 12px}
+  .mc-st b{font-size:22px}
+  .mc-st small{text-wrap:balance}
+}
