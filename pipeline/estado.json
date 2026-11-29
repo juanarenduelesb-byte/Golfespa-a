@@ -29,11 +29,53 @@
   "vft": "3402"
  },
  "let_idx": {
+  "2026/1001": {
+   "a": "2026-09-11",
+   "b": "2026-09-13",
+   "loc": "Bernardus Golf · Cromvoirt · Netherlands",
+   "n": "The Solheim Cup"
+  },
   "2026/1216": {
    "a": "2026-10-29",
    "b": "2026-11-01",
    "loc": "Sunrise Golf and Country Club · Taoyuan · Chinese Taipei",
    "n": "Wistron Ladies Open"
+  },
+  "2026/1907": {
+   "a": "2026-05-21",
+   "b": "2026-05-23",
+   "loc": "Royal Golf Dar Es Salam (Blue Course) · Rabat · Morocco",
+   "n": "Lalla Meryem Cup"
+  },
+  "2026/1909": {
+   "a": "2026-05-28",
+   "b": "2026-05-30",
+   "loc": "Evian Resort Golf Club · Evian-les-Bains · France",
+   "n": "Jabra Ladies Open de France"
+  },
+  "2026/1911": {
+   "a": "2026-07-09",
+   "b": "2026-07-12",
+   "loc": "Evian Resort Golf Club · Evian-les-Bains · France",
+   "n": "The Amundi Evian Championship"
+  },
+  "2026/1912": {
+   "a": "2026-07-30",
+   "b": "2026-08-02",
+   "loc": "Royal Lytham & St Annes · Lytham St. Annes, Lancashire · England",
+   "n": "AIG Women's Open"
+  },
+  "2026/1913": {
+   "a": "2026-07-23",
+   "b": "2026-07-26",
+   "loc": "Dundonald Links · Ayrshire · Scotland",
+   "n": "ISPS HANDA Women's Scottish Open"
+  },
+  "2026/1917": {
+   "a": "2026-10-22",
+   "b": "2026-10-25",
+   "loc": "DLF Golf and Country Club · Gurgaon - Delhi · India",
+   "n": "Hero Women's Indian Open"
   },
   "2026/1918": {
    "a": "2026-11-26",
@@ -41,11 +83,77 @@
    "loc": "La Cala Resort (Campo Europa Course) · Mijas, Malaga · Spain",
    "n": "Andalucia Costa del Sol Open de Espana"
   },
+  "2026/1919": {
+   "a": "2026-06-26",
+   "b": "2026-06-28",
+   "loc": "Royal Beroun Golf Club · Beroun · Czech Republic",
+   "n": "Tipsport Czech Ladies Open"
+  },
+  "2026/1923": {
+   "a": "2026-09-07",
+   "b": "2026-09-08",
+   "loc": "Bernardus Golf · Cromvoirt · Netherlands",
+   "n": "PING Junior Solheim Cup"
+  },
+  "2026/1928": {
+   "a": "2026-06-19",
+   "b": "2026-06-21",
+   "loc": "Goyer Golf & Country Club · Eemnes · Netherlands",
+   "n": "Dutch Ladies Open"
+  },
+  "2026/1930": {
+   "a": "2026-08-13",
+   "b": "2026-08-15",
+   "loc": "Migros Golfpark Holzhausern · Zug · Switzerland",
+   "n": "VP Bank Swiss Ladies Open"
+  },
+  "2026/1932": {
+   "a": "2026-09-25",
+   "b": "2026-09-27",
+   "loc": "Golf Club Milano · Monza and Brianza · Italy",
+   "n": "Buccellati Ladies Italian Open"
+  },
+  "2026/2014": {
+   "a": "2026-08-06",
+   "b": "2026-08-09",
+   "loc": "Centurion Club · St Albans · England",
+   "n": "PIF London Championship"
+  },
+  "2026/2015": {
+   "a": "2026-10-08",
+   "b": "2026-10-11",
+   "loc": "New Korea Country Club · Seoul · Korea",
+   "n": "Aramco Korea Championship"
+  },
   "2026/2019": {
    "a": "2026-11-05",
    "b": "2026-11-08",
    "loc": "Mission Hills China (World Cup Course) · Shenzhen · China",
    "n": "Aramco China Championship"
+  },
+  "2026/2023": {
+   "a": "2026-09-17",
+   "b": "2026-09-20",
+   "loc": "La Sella Golf Resort · Denia, Alicante · Spain",
+   "n": "La Sella Open"
+  },
+  "2026/2024": {
+   "a": "2026-07-02",
+   "b": "2026-07-05",
+   "loc": "Hulencourt · Vieux Genappe · Belgium",
+   "n": "Hulencourt Women's Open"
+  },
+  "2026/2027": {
+   "a": "2026-05-14",
+   "b": "2026-05-17",
+   "loc": "Green Eagle Golf Courses · Hamburg · Germany",
+   "n": "Amundi German Masters"
+  },
+  "2026/2028": {
+   "a": "2026-08-27",
+   "b": "2026-08-30",
+   "loc": "The K Club - Palmer South · Straffan, County Kildare · Ireland",
+   "n": "KPMG Women's Irish Open"
   }
  },
  "repaso_equipos": "2026-11-28",
