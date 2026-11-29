@@ -548,3 +548,31 @@ html.rfeg .rec-hud .seg.rt-tabs{background:rgba(255,255,255,.14)!important}
 .co-eval{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.co-eval h4{margin:12px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)}
 @media(max-width:700px){.co-dh,.co-pins,.co-dfoot{padding-left:14px;padding-right:14px}.co-pins{grid-template-columns:repeat(2,1fr)}.co-ev{min-width:0;width:calc(100% - 2px);font-size:9.5px;padding:0}.co-strat .sc2-head .row{flex-wrap:wrap}}
 .co-pnow{font-size:12px;color:var(--fg2);text-align:center}
+
+/* ---------- Torneos detectados ---------- */
+.tr-head h2{margin:0 0 6px}
+.tr-head p{margin:0 0 14px;max-width:760px;line-height:1.5}
+.tr-f b{font-weight:700;margin-left:3px;opacity:.75}
+.tr-list{list-style:none;margin:0;padding:0}
+.tr-row{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
+.tr-row:last-child{border-bottom:0}
+.tr-row.rev{box-shadow:inset 3px 0 0 var(--warn)}
+.tr-row.si{box-shadow:inset 3px 0 0 var(--good)}
+.tr-row.no{opacity:.72}
+.tr-when{font-weight:650;color:var(--fg2);font-size:13px;padding-left:10px}
+.tr-n{font-weight:700;font-size:15px}
+.tr-src{font-weight:500;font-size:12px;margin-left:6px}
+.tr-l{font-size:12.5px;margin:2px 0 8px}
+.tr-who{display:flex;flex-wrap:wrap;gap:6px}
+.tr-who .chip{text-decoration:none;color:var(--fg);background:var(--glass-strong,var(--line));padding:3px 10px 3px 3px}
+.tr-who .chip .av{margin-right:2px}
+.tr-pos{color:var(--fg2);font-weight:600;margin-left:4px}
+.tr-pick button[data-v="1"][aria-pressed="true"]{background:var(--good-soft);color:var(--good)}
+.tr-pick button[data-v="0"][aria-pressed="true"]{background:var(--bad-soft);color:var(--bad)}
+@media (max-width:700px){
+  .tr-row{grid-template-columns:1fr;gap:8px}
+  .tr-when{padding-left:10px}
+  .tr-pick{justify-self:start}
+}
+.tr-f{display:flex;flex-wrap:wrap;max-width:100%}
+@media (max-width:700px){.tr-f button{padding:7px 10px}}

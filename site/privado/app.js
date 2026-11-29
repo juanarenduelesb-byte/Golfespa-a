@@ -130,6 +130,7 @@
           <button data-go="#/${m}/sel" aria-pressed="${sel}">Selección</button>
           <button data-go="#/${m}/cal" aria-pressed="${active === "cal"}">Calendario 2027</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/informe" aria-pressed="${active === "inf"}">Informe</button>
+          ${m === "nac" ? `<button data-go="#/nac/torneos" aria-pressed="${active === "tor"}" title="Torneos detectados fuera de la RFEG: elegir cuáles puntúan">Torneos</button>` : ""}
         </div>
         <div class="right">
           <a class="btn sm" href="/">Web pública</a>
@@ -963,6 +964,7 @@
   /* ---------- selección de equipos (team.js) ---------- */
   const SEL = window.SelPages ? window.SelPages({ E, J, esc, f, fs, dShort, KPI, st, avatar, toast, first, groupOf }) : null;
   const CAL = window.CalPage ? window.CalPage({ J, esc, avatar, st, playerStats, api }) : null;
+  const TOR = window.TorneosPage ? window.TorneosPage({ api, esc, avatar, toast }) : null;
   const HIST = SEL && window.HistPage ? window.HistPage({ J, esc, avatar, st, subnav: SEL.subnav }) : null;
 
   /* ---------- informe mensual: es el mismo de la web pública (mismos datos, se actualiza solo) y solo se ve aquí ---------- */
@@ -992,6 +994,7 @@
     if (sub === "dash" && id === "detalle") return renderDash();
     if (sub === "dash" || sub === "dash2") { const R = window.DashPro({ E, st, players, playerStats, avatar, esc, f, fs, MODES, groupOf }); return R($app, shell, bindShell); }
     if (sub === "informe") return renderInforme();
+    if (sub === "torneos" && TOR) { document.title = "Área privada · Torneos detectados"; return TOR($app, shell, bindShell); }
     if (sub === "cal" && CAL) { document.title = "Área privada · Calendario 2027"; return CAL.render(st.selPool, id, h.split("/")[4], $app, shell, bindShell); }
     if (selPage && SEL) { document.title = `Área privada · Selección`; if (sub === "hist" && HIST) return HIST.render(st.selPool, $app, shell, bindShell); return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
     return renderList();

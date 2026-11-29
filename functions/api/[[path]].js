@@ -57,6 +57,34 @@ function cookieOf(req, name) {
   }
   return null;
 }
+/* ---------- torneos detectados: ¿puntúan para la clasificación nacional? ----------
+   Solo se guarda el identificador del torneo y la decisión (1 puntúa, 0 no puntúa); sin decisión = por revisar.
+   La lectura es pública porque la web pública la necesita y no contiene ningún dato de las jugadoras. */
+let puntReady = false;
+async function puntTable(env) {
+  if (puntReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS puntua (ev TEXT PRIMARY KEY, v INTEGER NOT NULL, updated INTEGER NOT NULL)").run();
+  puntReady = true;
+}
+const PUNT_EV = /^[a-z0-9]{2,30}$/;
+async function listPunt(env) {
+  await puntTable(env);
+  const r = await env.DB.prepare("SELECT ev,v FROM puntua").all();
+  const rows = r.results || [];
+  return json({ si: rows.filter(x => x.v === 1).map(x => x.ev), no: rows.filter(x => x.v === 0).map(x => x.ev) }, 200,
+    { "cache-control": "public, max-age=60" });
+}
+async function putPunt(env, req, ev) {
+  if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
+  if (!PUNT_EV.test(ev)) return json({ error: "Torneo no válido" }, 400);
+  await puntTable(env);
+  let body; try { body = await readJson(req, 200); } catch (e) { return json({ error: "Datos no válidos" }, 400); }
+  if (body.v === null) { await env.DB.prepare("DELETE FROM puntua WHERE ev=?").bind(ev).run(); return json({ ok: true }); }
+  if (body.v !== 0 && body.v !== 1) return json({ error: "Valor no válido" }, 400);
+  await env.DB.prepare("INSERT INTO puntua (ev,v,updated) VALUES (?,?,?) ON CONFLICT(ev) DO UPDATE SET v=excluded.v, updated=excluded.updated").bind(ev, body.v, Date.now()).run();
+  return json({ ok: true });
+}
+
 
 async function session(env, req) {
   const tok = cookieOf(req, COOKIE);
@@ -300,6 +328,7 @@ export async function onRequest(ctx) {
     if (!env.DB) return json({ error: "Base de datos no configurada" }, 500);
     if (path === "/api/login" && req.method === "POST") return await login(env, req);
     if (path === "/api/logout" && req.method === "POST") return await logout(env, req);
+    if (path === "/api/puntuan" && req.method === "GET") return await listPunt(env);
     const ses = await session(env, req);
     if (!ses) return json({ error: "Sesión caducada o no iniciada" }, 401);
     if (path === "/api/me") return json({ ok: true, exp: ses.exp });
@@ -309,6 +338,8 @@ export async function onRequest(ctx) {
     let mc = path.match(/^\/api\/coach\/(.+)$/);
     if (mc && req.method === "PUT") return await putCoach(env, req, decodeURIComponent(mc[1]));
     if (mc && req.method === "DELETE") return await delCoach(env, req, decodeURIComponent(mc[1]));
+    const mp = path.match(/^\/api\/puntuan\/([a-z0-9]+)$/);
+    if (mp && req.method === "PUT") return await putPunt(env, req, mp[1]);
     if (path === "/api/reports" && req.method === "GET") return await listReports(env, url);
     if (path === "/api/reports" && req.method === "POST") return await saveReport(env, req);
     let m = path.match(/^\/api\/reports\/([0-9a-f-]+)$/);
