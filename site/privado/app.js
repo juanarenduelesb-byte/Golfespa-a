@@ -114,7 +114,7 @@
   function shell(active, inner) {
     const sel = active === "sel" || active === "comb" || active === "pair";
     const m = sel ? st.selPool || st.mode : st.mode;
-    const sub = active === "dash" ? "/dash" : active === "dash2" ? "/dash2" : active === "inf" ? "/informe" : sel ? "/" + active : "";
+    const sub = active === "dash" ? "/dash/detalle" : active === "dash2" ? "/dash" : active === "inf" ? "/informe" : sel ? "/" + active : "";
     return `
       <header class="top glass noprint">
         <div class="brand"><b>Área privada</b><span>Españolas · Golf femenino</span></div>
@@ -878,6 +878,7 @@
     const both = withReports.map(r => { const rounds = D.scope === "all" ? E.mergeRounds(r.rs) : r.rs[r.rs.length - 1].data.rounds; return { p: r.p, t: E.compute(rounds, "torneo"), pr: E.compute(rounds, "practica") }; }).filter(x => x.t.n && x.pr.n);
     const empty = !data.length;
     const inner = `
+      <nav class="subnav noprint" style="margin-bottom:14px"><a href="#/${md}/dash">Resumen</a><a href="#/${md}/dash/detalle" aria-current="page">Análisis detallado</a></nav>
       <section class="card glass">
         <div class="row" style="justify-content:space-between">
           <div><h2>Dashboard ${MODES[md].t}</h2><div class="muted">Compara a todas las jugadoras con informe. Solo se comparan las estadísticas que tienen todas las fuentes; los datos extra (strokes gained, códigos de decisión…) van aparte.</div></div>
@@ -984,8 +985,8 @@
     document.title = `Área privada · ${MODES[st.mode].t}`;
     if (sub === "p" && id) { if (!st.pd || st.pd.pid !== id) st.pd = { pid: id, basis: null, range: "all" }; return renderPlayer(id, h.split("/")[4]); }
     if (sub === "r" && id) return renderReport(id);
-    if (sub === "dash") return renderDash();
-    if (sub === "dash2") { const R = window.DashPro({ E, st, players, playerStats, avatar, esc, f, fs, MODES, groupOf }); return R($app, shell, bindShell); }
+    if (sub === "dash" && id === "detalle") return renderDash();
+    if (sub === "dash" || sub === "dash2") { const R = window.DashPro({ E, st, players, playerStats, avatar, esc, f, fs, MODES, groupOf }); return R($app, shell, bindShell); }
     if (sub === "informe") return renderInforme();
     if (selPage && SEL) { document.title = `Área privada · Selección`; return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
     return renderList();

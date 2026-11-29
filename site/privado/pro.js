@@ -169,14 +169,15 @@
       const head = (t, s) => `<div class="pr-h3"><h3>${t}</h3>${s ? `<span>${s}</span>` : ""}</div>`;
 
       const inner = `
+      <nav class="pr-tabs noprint" aria-label="Dashboard"><a href="#/${md}/dash" aria-current="page">Resumen</a><a href="#/${md}/dash/detalle">Análisis detallado</a></nav>
       <div class="pro">
         <div class="pr-top">
-          <div><div class="pr-eye"><span class="pr-live"></span>Propuesta de diseño · ${esc(MODES[md].t)}</div><h2 class="pr-title">Pulso del equipo</h2>
+          <div><div class="pr-eye"><span class="pr-live"></span>Dashboard · ${esc(MODES[md].t)}</div><h2 class="pr-title">Pulso del equipo</h2>
             <div class="pr-mut">${rows.length} jugadoras · ${tpsAll.length} vueltas${allR.length ? ` · última ${fmtD(allR[allR.length - 1].date)}` : ""}${noX ? ` · ${noX} sin Excel todavía` : ""}</div></div>
           <div class="pr-ctl">
             <div class="pr-seg" role="group" aria-label="Periodo"><button data-pp="all" aria-pressed="${per === "all"}">Todo</button><button data-pp="90" aria-pressed="${per === "90"}">90 días</button><button data-pp="10" aria-pressed="${per === "10"}">Últimas 10</button></div>
             <div class="pr-seg" role="group" aria-label="Vueltas"><button data-pb="todas" aria-pressed="${basis === "todas"}">Todas</button><button data-pb="torneo" aria-pressed="${basis === "torneo"}">Torneo</button></div>
-            <a class="pr-link" href="#/${md}/dash">Dashboard actual →</a>
+            
           </div>
         </div>
         ${!rows.length ? card("s12", `<p class="pr-mut">No hay vueltas ${per !== "all" ? "en este periodo" : "todavía"} en ${esc(MODES[md].t)}.</p>`) : `
