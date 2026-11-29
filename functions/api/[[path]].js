@@ -12,6 +12,7 @@ const COOKIE = "gs_ses";
 
 // Histórico de España en los Europeos por equipos (sale de pipeline/ega.py). Va dentro de la función, no como archivo público.
 import EGA from "../../lib/ega.json";
+import RIV from "../../lib/rivales.json";
 import GEO from "../../lib/meteo_geo.json";
 
 const enc = new TextEncoder();
@@ -333,6 +334,7 @@ export async function onRequest(ctx) {
     if (!ses) return json({ error: "Sesión caducada o no iniciada" }, 401);
     if (path === "/api/me") return json({ ok: true, exp: ses.exp });
     if (path === "/api/ega" && req.method === "GET") return json(EGA);
+    if (path === "/api/rivales" && req.method === "GET") return json(RIV, 200, { "cache-control": "private, max-age=3600" });
     if (path === "/api/meteo" && req.method === "GET") return await meteo(url);
     if (path === "/api/coach" && req.method === "GET") return await listCoach(env, url);
     let mc = path.match(/^\/api\/coach\/(.+)$/);
