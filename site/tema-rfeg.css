@@ -1,30 +1,30 @@
-/* Tema RFEG — premium y minimalista, estilo Apple.
-   Superficies neutras; color principal: azul petróleo de la RFEG (#163E4B).
-   Colores del escudo solo en los datos: oro (#FAC844 / #C99A1E) destacado, rojo (#E62831) peor, verde bajo par. */
-html.rfeg{--bg:#EEF0F3;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(255,255,255,.9);--glass-strong:#ffffff;--glass-edge:#D7DCE3;--glass-shadow:none;--shine:transparent;
-  --fg:#111827;--fg2:#465060;--fg3:#5B6573;--line:#E3E7EC;--line2:#CDD3DB;
-  --accent:#163E4B;--accent-soft:#E2EBEE;--on-accent:#fff;--info:#163E4B;--info-soft:#E2EBEE;
-  --under:#1E7B45;--good:#1E7B45;--good-soft:#E3F1E8;--live:#D41F28;--bad:#D41F28;--bad-soft:#FBE7E8;--live-soft:#FBE7E8;
-  --win:#8A6400;--warn:#8A6400;--win-soft:#FBF0CF;--warn-soft:#FBF0CF;--over:#465060;
-  --c1:#163E4B;--c2:#E62831;--c3:#C99A1E;--c4:#1E7B45;--c5:#00469B;--c6:#7A8796;color-scheme:light;
+/* Tema RFEG — minimalista, con los colores del escudo:
+   rojo #E62831 (interfaz: selección, anillos, curvas, botones) y oro #FAC844 (destacados, podio, barras).
+   Base neutra cálida, superficies sólidas con borde fino, sin sombras. Se activa desde tema.js. */
+html.rfeg{--bg:#F4F2EF;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(255,255,255,.9);--glass-strong:#ffffff;--glass-edge:#E2DDD6;--glass-shadow:none;--shine:transparent;
+  --fg:#1C1917;--fg2:#57514B;--fg3:#6B645D;--line:#EAE6E0;--line2:#D6D0C8;
+  --accent:#D41F28;--accent-soft:#FCE9EA;--on-accent:#fff;--info:#D41F28;--info-soft:#FCE9EA;
+  --under:#1E7B45;--good:#1E7B45;--good-soft:#E4F1E8;--live:#D41F28;--bad:#C21D25;--bad-soft:#FCE9EA;--live-soft:#FCE9EA;
+  --win:#8A6400;--warn:#8A6400;--win-soft:#FDF2D2;--warn-soft:#FDF2D2;--over:#57514B;
+  --c1:#D41F28;--c2:#E0A800;--c3:#1C1917;--c4:#1E7B45;--c5:#8A847C;--c6:#F08A8F;color-scheme:light;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;
   --font-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue",Arial,sans-serif;
   --r-lg:22px;--r-md:16px;--r-sm:10px}
-html.rfeg[data-theme="dark"]{--bg:#0B0D10;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(23,26,31,.9);--glass-strong:#17191E;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
-  --fg:#F3F4F6;--fg2:#A7AFBA;--fg3:#929BA7;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
-  --accent:#7FC3D4;--accent-soft:rgba(127,195,212,.14);--on-accent:#061418;--info:#7FC3D4;--info-soft:rgba(127,195,212,.14);
-  --under:#58C985;--good:#58C985;--good-soft:rgba(88,201,133,.14);--live:#FF5A63;--bad:#FF5A63;--bad-soft:rgba(230,40,49,.18);--live-soft:rgba(230,40,49,.18);
-  --win:#F2C14E;--warn:#F2C14E;--win-soft:rgba(242,193,78,.14);--warn-soft:rgba(242,193,78,.14);--over:#A7AFBA;
-  --c1:#7FC3D4;--c2:#FF5A63;--c3:#F2C14E;--c4:#58C985;--c5:#8FB2FF;--c6:#B9C2CE;color-scheme:dark}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]){--bg:#0B0D10;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(23,26,31,.9);--glass-strong:#17191E;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
-  --fg:#F3F4F6;--fg2:#A7AFBA;--fg3:#929BA7;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
-  --accent:#7FC3D4;--accent-soft:rgba(127,195,212,.14);--on-accent:#061418;--info:#7FC3D4;--info-soft:rgba(127,195,212,.14);
-  --under:#58C985;--good:#58C985;--good-soft:rgba(88,201,133,.14);--live:#FF5A63;--bad:#FF5A63;--bad-soft:rgba(230,40,49,.18);--live-soft:rgba(230,40,49,.18);
-  --win:#F2C14E;--warn:#F2C14E;--win-soft:rgba(242,193,78,.14);--warn-soft:rgba(242,193,78,.14);--over:#A7AFBA;
-  --c1:#7FC3D4;--c2:#FF5A63;--c3:#F2C14E;--c4:#58C985;--c5:#8FB2FF;--c6:#B9C2CE;color-scheme:dark}}
+html.rfeg[data-theme="dark"]{--bg:#0E0C0B;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(26,23,21,.9);--glass-strong:#1A1715;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
+  --fg:#F5F3F0;--fg2:#B4ADA5;--fg3:#9E968E;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
+  --accent:#FF5A60;--accent-soft:rgba(255,90,96,.15);--on-accent:#1C0A0B;--info:#FF5A60;--info-soft:rgba(255,90,96,.15);
+  --under:#58C985;--good:#58C985;--good-soft:rgba(88,201,133,.14);--live:#FF5A60;--bad:#FF5A60;--bad-soft:rgba(255,90,96,.15);--live-soft:rgba(255,90,96,.15);
+  --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.14);--warn-soft:rgba(250,200,68,.14);--over:#B4ADA5;
+  --c1:#FF5A60;--c2:#FAC844;--c3:#F5F3F0;--c4:#58C985;--c5:#9E968E;--c6:#FFA3A7;color-scheme:dark}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]){--bg:#0E0C0B;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(26,23,21,.9);--glass-strong:#1A1715;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
+  --fg:#F5F3F0;--fg2:#B4ADA5;--fg3:#9E968E;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
+  --accent:#FF5A60;--accent-soft:rgba(255,90,96,.15);--on-accent:#1C0A0B;--info:#FF5A60;--info-soft:rgba(255,90,96,.15);
+  --under:#58C985;--good:#58C985;--good-soft:rgba(88,201,133,.14);--live:#FF5A60;--bad:#FF5A60;--bad-soft:rgba(255,90,96,.15);--live-soft:rgba(255,90,96,.15);
+  --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.14);--warn-soft:rgba(250,200,68,.14);--over:#B4ADA5;
+  --c1:#FF5A60;--c2:#FAC844;--c3:#F5F3F0;--c4:#58C985;--c5:#9E968E;--c6:#FFA3A7;color-scheme:dark}}
 
 html.rfeg .field{display:none!important}
 html.rfeg body{background:var(--bg)!important;font-family:var(--font)!important;letter-spacing:-.005em}
@@ -34,30 +34,40 @@ html.rfeg h1,html.rfeg h2{letter-spacing:-.025em!important;font-family:var(--fon
 html.rfeg .kpi{background:var(--glass-strong)!important;border:1px solid var(--glass-edge)}
 html.rfeg .chip.acc,html.rfeg .pill{background:var(--accent-soft);color:var(--accent)}
 
-/* controles segmentados como en Apple: carril gris y pastilla blanca con borde fino */
+/* selección: pastilla blanca y texto rojo, con una raya roja fina debajo */
 html.rfeg .seg{background:var(--line)!important}
-html.rfeg .seg button[aria-pressed="true"],html.rfeg .seg button[aria-selected="true"]{background:var(--glass-strong)!important;color:var(--fg)!important;outline:1px solid var(--glass-edge);outline-offset:-1px}
-html.rfeg[data-theme="dark"] .seg button[aria-pressed="true"],html.rfeg[data-theme="dark"] .seg button[aria-selected="true"]{background:rgba(255,255,255,.14)!important}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .seg button[aria-pressed="true"],html.rfeg:not([data-theme="light"]) .seg button[aria-selected="true"]{background:rgba(255,255,255,.14)!important}}
+html.rfeg .seg button[aria-pressed="true"],html.rfeg .seg button[aria-selected="true"]{background:var(--glass-strong)!important;color:var(--accent)!important;outline:1px solid var(--glass-edge);outline-offset:-1px}
+html.rfeg[data-theme="dark"] .seg button[aria-pressed="true"],html.rfeg[data-theme="dark"] .seg button[aria-selected="true"]{background:rgba(255,255,255,.12)!important}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .seg button[aria-pressed="true"],html.rfeg:not([data-theme="light"]) .seg button[aria-selected="true"]{background:rgba(255,255,255,.12)!important}}
 html.rfeg .subnav a{background:transparent;border:1px solid var(--glass-edge);color:var(--fg2)}
-html.rfeg .subnav a[aria-current="page"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+html.rfeg .subnav a[aria-current="page"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 html.rfeg .btn.pri,html.rfeg button.pri{background:var(--accent)!important;color:var(--on-accent)!important}
 
-/* web pública: sección activa del menú lateral en gris suave con el icono en petróleo */
-html.rfeg .nav button[aria-current="true"]{background:var(--line)!important}
-html.rfeg .nav button[aria-current="true"] .ic{background:var(--glass-strong)!important;color:var(--accent)!important;outline:1px solid var(--glass-edge)}
+/* web pública: sección activa con fondo rosado muy suave y el icono en rojo */
+html.rfeg .nav button[aria-current="true"]{background:var(--accent-soft)!important}
+html.rfeg .nav button[aria-current="true"] .ic{background:var(--accent)!important;color:var(--on-accent)!important}
+html.rfeg .nav button[aria-current="true"] b,html.rfeg .nav button[aria-current="true"] strong{color:var(--accent)}
+
+/* área privada: marca con un toque de oro */
+html.rfeg header.top .brand b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#E62831;box-shadow:10px 0 0 #FAC844!important;margin:0 18px 1px 0;vertical-align:middle}
 
 /* dashboard «Resumen» */
-html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#F6F7F9;--pl:#D7DCE3;--pt:#111827;--pm:#5B6573;--pa:#163E4B;--pa2:#C99A1E;--pu:#1E7B45;--po:#E62831;--pw:#E0AE2E;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#EDF0F3;--zero:rgba(17,24,39,.25);background:transparent!important;border:0;padding:6px 0 0;overflow:visible}
-html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#17191E;--pc2:#1D2026;--pl:rgba(255,255,255,.10);--pt:#F3F4F6;--pm:#A7AFBA;--pa:#7FC3D4;--pa2:#F2C14E;--pu:#58C985;--po:#FF5A63;--pw:#F2C14E;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:transparent;--pc:#17191E;--pc2:#1D2026;--pl:rgba(255,255,255,.10);--pt:#F3F4F6;--pm:#A7AFBA;--pa:#7FC3D4;--pa2:#F2C14E;--pu:#58C985;--po:#FF5A63;--pw:#F2C14E;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}}
+html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#FAF8F6;--pl:#E2DDD6;--pt:#1C1917;--pm:#6B645D;--pa:#D41F28;--pa2:#E0A800;--pu:#1E7B45;--po:#D41F28;--pw:#E0A800;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#F0EDE8;--zero:rgba(28,25,23,.25);background:transparent!important;border:0;padding:6px 0 0;overflow:visible}
+html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#1A1715;--pc2:#211D1A;--pl:rgba(255,255,255,.10);--pt:#F5F3F0;--pm:#B4ADA5;--pa:#FF5A60;--pa2:#FAC844;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:transparent;--pc:#1A1715;--pc2:#211D1A;--pl:rgba(255,255,255,.10);--pt:#F5F3F0;--pm:#B4ADA5;--pa:#FF5A60;--pa2:#FAC844;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}}
 html.rfeg .pro::before,html.rfeg .pr-live{display:none}
 html.rfeg .pr-tabs{background:var(--line);border-color:transparent}
 html.rfeg .pr-tabs a{color:var(--fg2)}
-html.rfeg .pr-tabs a[aria-current="page"]{background:var(--glass-strong);color:var(--fg);outline:1px solid var(--glass-edge);outline-offset:-1px}
+html.rfeg .pr-tabs a[aria-current="page"]{background:var(--glass-strong);color:var(--accent);outline:1px solid var(--glass-edge);outline-offset:-1px}
 html.rfeg .pr-seg{background:var(--line);border-color:transparent}
-html.rfeg .pr-seg button[aria-pressed="true"]{background:var(--glass-strong);color:var(--fg);outline:1px solid var(--glass-edge);outline-offset:-1px}
-html.rfeg .pr-lr .rk.lead{background:#FBEFC9;color:#6B4E00}
-html.rfeg[data-theme="dark"] .pr-lr .rk.lead{background:rgba(242,193,78,.18);color:#F2C14E}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pr-lr .rk.lead{background:rgba(242,193,78,.18);color:#F2C14E}}
+html.rfeg .pr-seg button[aria-pressed="true"]{background:var(--glass-strong);color:var(--accent);outline:1px solid var(--glass-edge);outline-offset:-1px}
+html.rfeg .pr-eye{color:var(--accent)}
+html.rfeg .pr-lr .rk.lead{background:#FAC844;color:#3D2C00}
 html.rfeg .pr-chip.up{background:var(--good-soft);color:var(--good)}
+/* barras y mapa de fortalezas en oro (el rojo se reserva para lo que empeora en los datos) */
+html.rfeg .pr-bar i{background:color-mix(in srgb,#E0A800 45%,transparent)!important}
+html.rfeg .pr-bar i.ok{background:#E0A800!important}
+html.rfeg .pr-heat td{background:color-mix(in srgb,#E0A800 calc(6% + var(--p)*58%),transparent)}
+html.rfeg .pr-heat td.na{background:var(--trk)}
+html.rfeg .pr-h2h-r .b i.w{background:var(--pa)}
+html.rfeg .pr-in .pr-in-v{color:var(--pt)}
