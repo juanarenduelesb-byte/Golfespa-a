@@ -45,7 +45,7 @@
   }
 
   /* ---------- selector deslizante en controles segmentados ---------- */
-  var SEGS = ".seg, .subnav, header.top .seg, .pick, .side .nav";
+  var SEGS = ".seg, .subnav, .side .nav"; /* .pick es selección múltiple: no lleva selector deslizante */
   var ACTIVE = '[aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"]';
   var last = {};
   function key(el, i) { return (el.getAttribute("aria-label") || el.className.replace(/\s*lg-\S+/g, "")) + "#" + i; }
@@ -55,12 +55,13 @@
     if (!a) { if (th) th.remove(); return; }
     if (!th) { th = document.createElement("span"); th.className = "lg-thumb"; th.setAttribute("aria-hidden", "true"); seg.insertBefore(th, seg.firstChild); }
     var k = key(seg, i), to = { x: a.offsetLeft, y: a.offsetTop, w: a.offsetWidth, h: a.offsetHeight };
+    seg.dataset.lgKey = k;
     var from = last[k];
     var set = function (p) { th.style.transform = "translate(" + p.x + "px," + p.y + "px)"; th.style.width = p.w + "px"; th.style.height = p.h + "px"; };
     if (from && (from.x !== to.x || from.w !== to.w) && !th.dataset.on) {
       th.style.transition = "none"; set(from); th.offsetWidth;
       th.style.transition = ""; th.classList.add("lg-moving"); set(to);
-      setTimeout(function () { th.classList.remove("lg-moving"); }, 520);
+      setTimeout(function () { th.classList.remove("lg-moving"); }, 460);
     } else set(to);
     th.dataset.on = "1"; last[k] = to;
   }
@@ -100,9 +101,14 @@
     b.classList.add("lg-press");
     var seg = b.parentElement && b.parentElement.classList.contains("lg-seg") ? b.parentElement : null;
     var th = seg && seg.querySelector(":scope > .lg-thumb");
-    if (th) { // la lupa sigue al dedo hasta el botón pulsado
+    if (th && !b.matches(ACTIVE)) {
+      // el selector sale ya hacia la opción pulsada; al redibujarse la página empieza donde se quedó (sin saltos ni doble animación)
+      var to = { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight };
       th.classList.add("lg-moving");
-      th.style.transform = "translate(" + b.offsetLeft + "px," + b.offsetTop + "px)"; th.style.width = b.offsetWidth + "px";
+      th.style.transform = "translate(" + to.x + "px," + to.y + "px)"; th.style.width = to.w + "px"; th.style.height = to.h + "px";
+      setTimeout(function () { th.classList.remove("lg-moving"); }, 460);
+      if (seg.dataset.lgKey) last[seg.dataset.lgKey] = to;
+      seg.querySelectorAll(":scope > button, :scope > a").forEach(function (x) { x.classList.toggle("lg-to", x === b); });
     }
     var up = function () { b.classList.remove("lg-press"); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up); };
     document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
@@ -112,7 +118,9 @@
   function sched() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; attach(); }); }
   function start() {
     defs(); attach();
-    new MutationObserver(sched).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-pressed", "aria-current", "aria-selected"] });
+    // se coloca en el mismo instante en que se redibuja la página (antes de pintar): sin parpadeos
+    var busy = false;
+    new MutationObserver(function () { if (busy) return; busy = true; try { attach(); } finally { busy = false; } }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-pressed", "aria-current", "aria-selected"] });
     addEventListener("resize", sched);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(sched);
   }

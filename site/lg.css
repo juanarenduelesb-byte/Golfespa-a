@@ -36,9 +36,13 @@ html.lg .lg-seg{position:relative;isolation:isolate}
 html.lg.lg .lg-seg.lg-seg>button,html.lg.lg .lg-seg.lg-seg>a{position:relative;z-index:1;background:transparent!important;outline:0!important;box-shadow:none!important;transition:color .25s,transform .25s var(--lg-spring)}
 html.lg .lg-seg>.lg-thumb{position:absolute;left:0;top:0;z-index:0;border-radius:999px;pointer-events:none;background:var(--lg-thumb)!important;
   transition:transform .5s var(--lg-spring),width .5s var(--lg-spring),height .3s ease,scale .35s var(--lg-spring)}
-/* mientras se mueve es una lupa: sube por encima del texto, crece y refracta las letras que pisa */
-html.lg .lg-seg>.lg-thumb.lg-moving{z-index:3;scale:1.14 1.3;background:rgba(255,255,255,.06)!important;box-shadow:inset 0 1px 0 0 var(--lg-rim),inset 0 -1px 0 0 var(--lg-rim),inset 0 0 0 1px var(--lg-hair),0 4px 14px -4px rgba(0,0,0,.18)!important}
-html.lg.lg-refract .lg-seg>.lg-thumb.lg-moving{backdrop-filter:url(#lg-lens) saturate(160%)!important}
+/* mientras se desliza se estira un poco, como una gota; siempre por debajo del texto */
+html.lg .lg-seg>.lg-thumb.lg-moving{scale:1.06 .94}
+/* texto legible siempre: la opción activa en rojo sobre el cristal claro, las demás en gris */
+html.lg.lg .lg-seg.lg-seg>button,html.lg.lg .lg-seg.lg-seg>a{color:var(--fg2)!important}
+html.lg.lg .lg-seg.lg-seg>[aria-pressed="true"],html.lg.lg .lg-seg.lg-seg>[aria-current="page"],html.lg.lg .lg-seg.lg-seg>[aria-current="true"],html.lg.lg .lg-seg.lg-seg>.lg-to{color:var(--accent)!important}
+html.lg.lg .lg-seg.lg-seg:has(.lg-to)>:not(.lg-to){color:var(--fg2)!important}
+html.lg .side .nav.lg-seg>button{color:var(--fg)!important}
 html.lg header.top .lg-seg{background:transparent!important}
 html.lg .side .nav{position:relative}
 html.lg.lg .side .nav.lg-seg>button[aria-current="true"]{background:transparent!important}

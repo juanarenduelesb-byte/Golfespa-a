@@ -103,6 +103,27 @@ window.CalPage = function (C) {
   const who = r => `<a class="hl" href="#/${r.mode}/p/${r.p.id}">${esc(r.p.n)}</a>`;
   const short = n => { const w = n.split(" "); return w.length > 2 ? `${w[0]} ${w[1]}` : n; };
 
+  /* tarjeta del campo: barras y tabla en la misma rejilla, alineadas columna a columna */
+  function scorecardPro(K) {
+    const c = K.c, t = K.tee, max = Math.max(...t.m);
+    const half = (a, b, lab) => {
+      const idx = Array.from({ length: b - a }, (_, i) => a + i);
+      const par = idx.reduce((x, i) => x + c.pars[i], 0), met = idx.reduce((x, i) => x + t.m[i], 0);
+      const cells = (fn, cls = "") => idx.map(i => `<div class="sc2-c ${cls}">${fn(i)}</div>`).join("");
+      return `<div class="sc2-g">
+        <div class="sc2-l"></div>${idx.map(i => `<div class="sc2-c sc2-barc" title="Hoyo ${i + 1} · par ${c.pars[i]} · ${t.m[i]} m"><i class="sc2-bar p${c.pars[i]}" style="height:${Math.round(14 + 86 * t.m[i] / max)}%"></i></div>`).join("")}<div class="sc2-c sc2-tot sc2-barc"></div>
+        <div class="sc2-l">Hoyo</div>${cells(i => i + 1, "sc2-h")}<div class="sc2-c sc2-tot sc2-h">${lab}</div>
+        <div class="sc2-l">Par</div>${cells(i => `<span class="sc2-par p${c.pars[i]}">${c.pars[i]}</span>`)}<div class="sc2-c sc2-tot"><b>${par}</b></div>
+        <div class="sc2-l">Metros</div>${cells(i => t.m[i], "sc2-m")}<div class="sc2-c sc2-tot sc2-m"><b>${nf(met)}</b></div>
+        ${c.si && c.si.some(x => x) ? `<div class="sc2-l">Hándicap</div>${cells(i => c.si[i] || "", "sc2-si")}<div class="sc2-c sc2-tot"></div>` : ""}
+      </div>`;
+    };
+    return `<div class="sc2-head"><div><h3>Tarjeta del campo</h3><div class="muted">Par ${K.par} · ${nf(t.tot)} m desde las barras ${esc(teeName(t.n).toLowerCase())}</div></div>
+        <div class="seg sc2-tees" aria-label="Barras de salida">${c.tees.map(x => `<button data-tee="${esc(x.n)}" aria-pressed="${x.n === t.n}"><i style="background:${TEECOL[teeName(x.n)] || "var(--fg3)"}"></i>${esc(teeName(x.n))} <span>${nf(x.tot)}</span></button>`).join("")}</div></div>
+      <div class="sc2-wrap">${half(0, 9, "Ida")}${half(9, 18, "Vuelta")}</div>
+      <div class="sc2-foot"><span class="sc2-key"><i class="p3"></i>Par 3</span><span class="sc2-key"><i class="p4"></i>Par 4</span><span class="sc2-key"><i class="p5"></i>Par 5</span>
+        <span class="muted">Las barras de salida del torneo las fija el comité; ${esc(teeName(K.probable.n).toLowerCase())} son las más probables. Distancias pasadas de yardas a metros.</span></div>`;
+  }
   function holeStrip(K) {
     const max = Math.max(...K.tee.m);
     return `<div class="hstrip" role="img" aria-label="Metros de cada hoyo">${K.tee.m.map((m, i) => `<div class="hs p${K.c.pars[i]}" title="Hoyo ${i + 1} · par ${K.c.pars[i]} · ${m} m"><b style="height:${Math.round(18 + 82 * m / max)}%"></b><span>${i + 1}</span></div>`).join("")}</div>
@@ -193,11 +214,7 @@ window.CalPage = function (C) {
           <p class="muted" style="font-size:11.5px;margin-top:12px">Fuentes: ${c.src.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(" · ")}. Las barras de longitud, precisión, greens, viento y agua son nuestra lectura de esas descripciones.</p>
         </section>
       </div>
-      <section class="card glass"><h3>Tarjeta del campo <small>metros hoyo a hoyo</small></h3>
-        ${holeStrip(K)}
-        <div style="margin-top:16px">${scorecard(ev, K)}</div>
-        <p class="muted" style="font-size:11.5px;margin-top:10px">Las barras del torneo las fija el comité; marcamos como «probables» las que encajan con la distancia habitual en este tipo de torneo. Distancias pasadas de yardas a metros.</p>
-      </section>`;
+      <section class="card glass sc2-card">${scorecardPro(K)}</section>`;
     $app.innerHTML = shell("cal", html);
     bindShell();
     const re = () => { const y = scrollY; detail(pool, ev, focus, $app, shell, bindShell); scrollTo(0, y); };
