@@ -486,13 +486,14 @@ def let_index(estado):
             return job, let_feed(*job, tries=1)
         except Exception:
             return job, None
-    idx = {k: v for k, v in estado.get("let_idx", {}).items() if d(v["b"]) >= TODAY - timedelta(days=30)}
+    keep = 200 if "--temporada" in ARGS else 30
+    idx = {k: v for k, v in estado.get("let_idx", {}).items() if d(v["b"]) >= TODAY - timedelta(days=keep)}
     with cf.ThreadPoolExecutor(24) as ex:
         for (y, c), D in ex.map(one, jobs):
             if not D or not D.get("scores"):
                 continue
             ab = let_dates(D.get("tourn_dates", ""))
-            if not ab or date.fromisoformat(ab[1]) < TODAY - timedelta(days=30):
+            if not ab or date.fromisoformat(ab[1]) < TODAY - timedelta(days=keep):
                 continue
             loc = " · ".join(x for x in [D.get("course_name", ""), D.get("course_city", ""), D.get("course_country", "")] if x)
             idx[f"{y}/{c}"] = {"n": (D.get("full_name") or D.get("short_name") or "").strip(), "a": ab[0], "b": ab[1], "loc": loc}
@@ -523,6 +524,8 @@ def run_let_scan(cfg, pls, auto, estado):
             continue
         a, b = d(ev["a"]), d(ev["b"])
         if not (a - timedelta(days=21) <= TODAY <= b + timedelta(days=3)) and "--temporada" not in ARGS:
+            continue
+        if a > TODAY + timedelta(days=21):
             continue
         try:
             E = let_feed(y, code)["scores"]["scores_entry"]
@@ -749,8 +752,17 @@ def run_rfeg_scan(pls, auto, estado):
 WAGR_API = "https://worldgolfranking2021api.wagr.com/api/wagr"
 
 
-def run_wagr_events(pls, auto, estado):
-    """Resultados de las jugadoras nacionales fuera de la RFEG (extranjero y profesionales), según el WAGR."""
+def wagr_pos(e):
+    """Puesto del WAGR; en los torneos por equipos da «Participant» en vez de un puesto individual."""
+    pos = str(e.get("finishPosition") or "").strip()
+    if not pos or not re.match(r"^T?\d+$", pos):
+        return "—", "Jugó · torneo por equipos o sin puesto individual en el WAGR"
+    return pos, None
+
+
+def run_wagr_events(pls, auto, estado, sched=None):
+    """Torneos de cada jugadora según el WAGR: las nacionales fuera de la RFEG y las de la NCAA fuera de su
+    universidad (torneos amateur de verano, internacionales, profesionales). Lo que puntúa se elige en el área privada."""
     known, pev = nac_events()
     allev = known + auto["ev"]["nac"]
     q = urllib.parse.urlencode({"rankingsType": 1, "pageNumber": 1, "week": 0, "year": 0, "region": 0, "countries": 3, "playerName": "",
@@ -759,7 +771,7 @@ def run_wagr_events(pls, auto, estado):
     L = [x for x in fetch_json(f"{WAGR_API}/rankings/getRankings?{q}")["rankingLandingModels"] if x.get("gender") == "F"]
     # cada día, las últimas 3 semanas; el 1 y el 15 de cada mes, repaso a fondo de los últimos 4 meses
     deep = "--temporada" in ARGS or TODAY.day in (1, 15)
-    frm = (TODAY - timedelta(days=120 if deep else 21))
+    frm = (TODAY - timedelta(days=200 if "--temporada" in ARGS else 120 if deep else 21))
     evinfo = {}
     q2 = urllib.parse.urlencode({"gender": "F", "pageNumber": 1, "pageSize": 2000, "startDate": frm.isoformat(), "endDate": TODAY.isoformat(),
                                  "sortString": "eventStartDate asc", "includeMixtGenderEvents": "true", "country": "", "county": "", "eventType": "",
@@ -798,8 +810,9 @@ def run_wagr_events(pls, auto, estado):
             if twin and not twin["id"].startswith("w"):
                 mine.add(twin["id"])
                 if twin["id"] not in auto["res"]["nac"].get(p["id"], {}):
-                    auto["res"]["nac"].setdefault(p["id"], {})[twin["id"]] = {"pos": pos or "—", "rounds": [], "tp": None,
-                                                                             "note": "Puesto según WAGR", "src": prof}
+                    tp_, why = wagr_pos(e)
+                    auto["res"]["nac"].setdefault(p["id"], {})[twin["id"]] = {"pos": tp_, "rounds": [], "tp": None,
+                                                                             "note": why or "Puesto según WAGR", "src": prof}
                     n += 1
                     log(f"WAGR: {p['n']} {pos} en {twin['n']} ({a}), torneo que ya estaba en la web")
                 continue
@@ -809,11 +822,61 @@ def run_wagr_events(pls, auto, estado):
                                           "loc": " · ".join(x for x in [info.get("course") or "", info.get("country") or ""] if x),
                                           "fmt": "stroke", "src": prof, "det": True})
                 allev.append({"id": eid, "n": info["eventName"], "a": a, "b": b})
-            auto["res"]["nac"].setdefault(p["id"], {})[eid] = {"pos": pos or "—", "rounds": [], "tp": None,
-                                                                 "note": "Puesto según WAGR" + (" · torneo profesional" if pro else ""), "src": prof}
+            pos, why = wagr_pos(e)
+            auto["res"]["nac"].setdefault(p["id"], {})[eid] = {"pos": pos, "rounds": [], "tp": None,
+                                                                 "note": why or ("Puesto según WAGR" + (" · torneo profesional" if pro else "")), "src": prof}
             n += 1
             log(f"WAGR: {p['n']} {pos} en {info['eventName']} ({a})")
-    log(f"WAGR torneos ({'repaso de 4 meses' if deep else 'últimas 3 semanas'}): {n} resultados nuevos de jugadoras nacionales")
+    log(f"WAGR torneos ({'repaso a fondo' if deep else 'últimas 3 semanas'}): {n} resultados nuevos de jugadoras nacionales")
+    n = 0
+    # NCAA: lo que juegan fuera de la universidad. Un torneo de WAGR que coincide en fechas (±2 días) con uno del
+    # calendario de su universidad es el universitario y ya está; también se saltan los que se llaman «collegiate».
+    for p in [p for p in pls if p["mode"] == "ncaa"]:
+        hit = [x for x in L if strict_person(p["n"], x["playerFullName"])]
+        if len(hit) > 1:
+            hit = [x for x in hit if strict_person(p["n"], x["playerFullName"], full=True)]
+        if len(hit) != 1:
+            continue
+        w = hit[0]
+        prof = f"https://www.wagr.com/playerprofile/{w['playerProfileLink']}"
+        evs = fetch_json(f"{WAGR_API}/playerprofile/getPlayerEvents?profileId={w['playerId']}&tab=All&pageSize=80&pageNumber=1").get("playerProfileEvents", [])
+        uni = list((sched or {}).get(p["u"], [])) + [x for x in auto["ev"]["ncaa"].get(p["u"], []) if not x.get("det")]
+        desde = date(TODAY.year if TODAY.month >= 6 else TODAY.year - 1, 6, 1)  # verano anterior a la temporada NCAA
+        mine = auto["res"]["ncaa"].setdefault(p["id"], {})
+        for e in evs:
+            info = evinfo.get(e["eventId"])
+            if not info:
+                continue
+            a, b = info["eventStartDate"][:10], info["eventEndDate"][:10]
+            name = info["eventName"].strip()
+            if d(a) < desde:
+                continue
+            if re.search(r"collegiate|intercolleg|ncaa|\bnaia\b|conference|regional|\bsec\b|\bacc\b|big ten|big 12|pac-12", name, re.I):
+                continue
+            if any(abs((d(x["a"]) - d(a)).days) <= 2 for x in uni):
+                continue
+            eid = f"w{e['eventId']}"
+            pos = str(e.get("finishPosition") or "").strip()
+            lst = auto["ev"]["ncaa"].setdefault(p["u"], [])
+            if any(x["id"] != eid and p["id"] in x.get("only", []) and abs((d(x["a"]) - d(a)).days) <= 1 for x in lst):
+                continue  # ya está por otra fuente (p. ej. el LET, con vueltas)
+            cur = next((x for x in lst if x["id"] == eid), None)
+            if not cur:
+                cur = {"id": eid, "n": name, "a": a, "b": b, "only": [],
+                       "loc": " · ".join(x for x in [info.get("course") or "", info.get("country") or ""] if x),
+                       "fmt": "stroke", "ind": True, "src": prof, "det": True}
+                lst.append(cur)
+            if p["id"] not in cur["only"]:
+                cur["only"].append(p["id"])
+            if eid in mine and mine[eid].get("rounds"):
+                continue  # ya tiene un resultado mejor (con vueltas) de otra fuente
+            if eid not in mine:
+                n += 1
+                log(f"WAGR NCAA: {p['n']} {pos} en {name} ({a})")
+            pos, why = wagr_pos(e)
+            mine[eid] = {"pos": pos, "rounds": [], "tp": None, "ind": True,
+                         "note": (why or "Puesto según WAGR") + " · fuera de la universidad", "src": prof}
+    log(f"WAGR torneos NCAA: {n} resultados nuevos fuera de la universidad")
 
 
 # ----------------------------------------------- RFEG: Ranking Nacional Sub-18
@@ -907,7 +970,7 @@ def main():
                      ("WAGR", lambda: run_wagr(pls, auto)),
                      ("RFEG", lambda: run_lgs(cfg, pls, auto)),
                      ("RFEG torneos", lambda: run_rfeg_scan(pls, auto, estado)),
-                     ("WAGR torneos", lambda: daily(estado, "wagr_torneos", lambda: run_wagr_events(pls, auto, estado))),
+                     ("WAGR torneos", lambda: daily(estado, "wagr_torneos", lambda: run_wagr_events(pls, auto, estado, sched))),
                      ("Ranking Sub-18", lambda: daily(estado, "ranking_sub18", lambda: run_rank_girl(pls, auto)))]:
         try:
             fn()

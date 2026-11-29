@@ -681,7 +681,8 @@ function timeline(p){
    cuentan los que en el área privada se marcan como «Puntúa». */
 let PUNT={si:new Set(),no:new Set()};
 const isDet=e=>!!e&&(e.det||/^(w\d|let\d)/.test(e.id));
-const counts=e=>!(isNac()&&isDet(e)&&!PUNT.si.has(e.id));
+const pkey=id=>(isNac()?"nac_":"ncaa_")+id; /* NCAA y Nacional se deciden por separado */
+const counts=e=>!(isDet(e)&&!PUNT.si.has(pkey(e.id)));
 function stats(p){
   const tl=timeline(p); const playedAll=tl.filter(e=>e.st==="done"); const played=playedAll.filter(counts);
   const stroke=played.filter(e=>e.fmt==="stroke"&&e.r.tp!==null);
@@ -694,7 +695,7 @@ function stats(p){
   const next=tl.filter(e=>e.st==="next"||e.st==="teamlive");
   const live=tl.find(e=>e.st==="live"||e.st==="teamlive");
   const last=[...playedAll].sort((a,b)=>D(b.b)-D(a.b))[0];
-  return {tl,played,stroke,best,wins,top10,avg,rds,next,live,last};
+  return {tl,played,playedAll,stroke,best,wins,top10,avg,rds,next,live,last};
 }
 
 /* ---------- DOM helpers ---------- */
@@ -885,7 +886,7 @@ try{const t=localStorage.getItem("esp-theme");if(t==="light"||t==="dark")documen
 themeBtn.addEventListener("click",()=>{const t=isDark()?"light":"dark";document.documentElement.dataset.theme=t;try{localStorage.setItem("esp-theme",t);}catch(e){}paintTheme();});
 mqDark.addEventListener&&mqDark.addEventListener("change",paintTheme);
 paintTheme();
-try{fetch("/api/puntuan",{credentials:"same-origin"}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!Array.isArray(j.si))return;PUNT={si:new Set(j.si),no:new Set(j.no||[])};if(typeof isNac==="function"&&isNac()){try{renderList();}catch(e){}try{renderMain();}catch(e){}}}).catch(()=>{});}catch(e){}
+try{fetch("/api/puntuan",{credentials:"same-origin"}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!Array.isArray(j.si))return;PUNT={si:new Set(j.si),no:new Set(j.no||[])};try{renderList();}catch(e){}try{renderMain();}catch(e){}}).catch(()=>{});}catch(e){}
 function renderMain(){
   {const bs=document.getElementById("brandS");if(bs)bs.textContent=isNac()?"Golf femenino · temporada "+RSEA:MODES[MODE].s;}
   if(!P.length) return renderEmpty();
@@ -915,7 +916,7 @@ function roundsEl(r){return r.rounds&&r.rounds.length?h("div",{class:"rounds"},.
 function resumen(root,p,st){
   const g=h("div",{class:"grid",style:"gap:18px"});
   g.append(h("div",{class:"grid kpis"},
-    tile("Torneos jugados",String(st.played.length),`${st.stroke.length} de stroke play`),
+    tile("Torneos jugados",String((st.playedAll||st.played).length),`${st.stroke.length} de stroke play`),
     tile("Mejor puesto",st.best?st.best.pos:"—",st.best?st.best.e.n:"Sin resultados aún"),
     tile("Victorias · Top 10",`${st.wins} · ${st.top10}`,"Torneos individuales"),
     tile("Media por vuelta",st.avg===null?"—":(st.avg>0?"+":st.avg<0?"−":"")+Math.abs(st.avg).toFixed(2),st.rds?`vs par · ${st.rds} vueltas`:"Sin vueltas registradas",tpCls(st.avg===null?null:Math.round(st.avg*100)))));
@@ -985,7 +986,7 @@ function calendario(root,p,st){
     box.append(h("div",{class:"evrow "+(e.st==="skip"?"skip":e.st==="done"?"past":"")},
       h("div",{class:"date"},h("b",{text:String(A.getDate())}),h("span",{text:e.a===e.b?MES[A.getMonth()]:`– ${D(e.b).getDate()} ${MES[D(e.b).getMonth()]}`})),
       h("div",{style:"min-width:0"},h("div",{class:"t",text:e.n}),h("div",{class:"l",text:e.loc+(e.team&&e.st!=="next"?` · Equipo: ${e.team}`:"")})),
-      h("div",{class:"r"},statusChip(e),isNac()&&isDet(e)&&e.st==="done"&&!PUNT.si.has(e.id)?h("span",{class:"chip",title:"Torneo detectado automáticamente. Sale en su historial pero no cuenta en la clasificación hasta que se marque como puntuable.",text:PUNT.no.has(e.id)?"No puntúa":"Aún no puntúa"}):null,res)));
+      h("div",{class:"r"},statusChip(e),isDet(e)&&e.st==="done"&&!PUNT.si.has(pkey(e.id))?h("span",{class:"chip",title:"Torneo detectado automáticamente. Sale en su historial pero no cuenta en la clasificación hasta que se marque como puntuable.",text:PUNT.no.has(pkey(e.id))?"No puntúa":"Aún no puntúa"}):null,res)));
   });
   card.append(h("p",{class:"note",style:"margin:16px 4px 0",text:"Es el calendario oficial de su equipo. La alineación individual de cada torneo la confirma el entrenador la semana previa; «No alineada» indica que el equipo jugó sin ella."}));
   root.append(card);
@@ -1000,7 +1001,7 @@ function resultados(root,p,st){
     const parCampo=e.par?String(e.par):(r.tot!=null&&r.tp!=null)?String(Math.round((r.tot-r.tp)/r.rounds.length)):"—";
     tb.append(h("tr",{},
       h("td",{style:"white-space:nowrap;color:var(--fg2)",text:fmtRange(e.a,e.b)}),
-      h("td",{},h("div",{style:"font-weight:600",text:e.n}),h("div",{style:"font-size:12px;color:var(--fg2)",text:[e.loc,r.ind?"Como individual":null,r.note,r.match].filter(Boolean).join(" · ")}),isNac()&&isDet(e)&&!PUNT.si.has(e.id)?h("div",{style:"margin-top:4px"},h("span",{class:"chip",title:"Torneo detectado automáticamente: se marca en el área privada si puntúa.",text:PUNT.no.has(e.id)?"No puntúa para la clasificación":"Aún no puntúa para la clasificación"})):null),
+      h("td",{},h("div",{style:"font-weight:600",text:e.n}),h("div",{style:"font-size:12px;color:var(--fg2)",text:[e.loc,r.ind?"Como individual":null,r.note,r.match].filter(Boolean).join(" · ")}),isDet(e)&&!PUNT.si.has(pkey(e.id))?h("div",{style:"margin-top:4px"},h("span",{class:"chip",title:"Torneo detectado automáticamente: se marca en el área privada si puntúa.",text:PUNT.no.has(pkey(e.id))?"No puntúa para la clasificación":"Aún no puntúa para la clasificación"})):null),
       h("td",{class:"num"},h("span",{class:"pos",style:posNum(r.pos)===1&&e.fmt==="stroke"?"color:var(--win)":"",text:e.fmt==="match"?(r.pos==="G"?"G":r.pos==="P"?"P":r.pos):r.pos}),r.live?h("div",{},chip("En juego","live")):null),
       h("td",{style:"white-space:nowrap",text:r.rounds.length?r.rounds.join(" · "):"—"}),
       h("td",{class:"num",text:r.tot?String(r.tot):"—"}),

@@ -66,7 +66,7 @@ async function puntTable(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS puntua (ev TEXT PRIMARY KEY, v INTEGER NOT NULL, updated INTEGER NOT NULL)").run();
   puntReady = true;
 }
-const PUNT_EV = /^[a-z0-9]{2,30}$/;
+const PUNT_EV = /^(nac|ncaa)_[a-z0-9]{2,30}$/; // decisión por circuito: NCAA y Nacional no se mezclan
 async function listPunt(env) {
   await puntTable(env);
   const r = await env.DB.prepare("SELECT ev,v FROM puntua").all();
@@ -338,7 +338,7 @@ export async function onRequest(ctx) {
     let mc = path.match(/^\/api\/coach\/(.+)$/);
     if (mc && req.method === "PUT") return await putCoach(env, req, decodeURIComponent(mc[1]));
     if (mc && req.method === "DELETE") return await delCoach(env, req, decodeURIComponent(mc[1]));
-    const mp = path.match(/^\/api\/puntuan\/([a-z0-9]+)$/);
+    const mp = path.match(/^\/api\/puntuan\/([a-z0-9_]+)$/);
     if (mp && req.method === "PUT") return await putPunt(env, req, mp[1]);
     if (path === "/api/reports" && req.method === "GET") return await listReports(env, url);
     if (path === "/api/reports" && req.method === "POST") return await saveReport(env, req);
