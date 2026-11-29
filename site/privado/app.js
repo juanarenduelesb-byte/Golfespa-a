@@ -113,20 +113,22 @@
   /* ---------- marco ---------- */
   function shell(active, inner) {
     const sel = active === "sel" || active === "comb" || active === "pair" || active === "hist";
-    const m = sel ? st.selPool || st.mode : st.mode;
-    const sub = active === "dash" ? "/dash/detalle" : active === "dash2" ? "/dash" : active === "inf" ? "/informe" : sel ? "/" + active : "";
+    const poolPage = sel || active === "cal";
+    const m = poolPage ? st.selPool || st.mode : st.mode;
+    const sub = active === "dash" ? "/dash/detalle" : active === "dash2" ? "/dash" : active === "inf" ? "/informe" : poolPage ? "/" + active : "";
     return `
       <header class="top glass noprint">
         <div class="brand"><b>Área privada</b><span>Españolas · Golf femenino</span></div>
         <div class="seg" role="group" aria-label="Circuito">
           <button data-go="#/ncaa${sub}" aria-pressed="${m === "ncaa"}">NCAA</button>
           <button data-go="#/nac${sub}" aria-pressed="${m === "nac"}">Nacional</button>
-          ${sel ? `<button data-go="#/all${sub}" aria-pressed="${m === "all"}" title="Solo para elegir equipos nacionales">Ambas</button>` : ""}
+          ${poolPage ? `<button data-go="#/all${sub}" aria-pressed="${m === "all"}" title="Solo para elegir equipos nacionales">Ambas</button>` : ""}
         </div>
         <div class="seg" role="group" aria-label="Sección">
           <button data-go="#/${m === "all" ? "ncaa" : m}" aria-pressed="${active === "list"}">Jugadoras</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/dash" aria-pressed="${active === "dash" || active === "dash2"}">Dashboard</button>
           <button data-go="#/${m}/sel" aria-pressed="${sel}">Selección</button>
+          <button data-go="#/${m}/cal" aria-pressed="${active === "cal"}">Calendario 2027</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/informe" aria-pressed="${active === "inf"}">Informe</button>
         </div>
         <div class="right">
@@ -960,6 +962,7 @@
 
   /* ---------- selección de equipos (team.js) ---------- */
   const SEL = window.SelPages ? window.SelPages({ E, J, esc, f, fs, dShort, KPI, st, avatar, toast, first, groupOf }) : null;
+  const CAL = window.CalPage ? window.CalPage({ J, esc, avatar, st, playerStats }) : null;
   const HIST = SEL && window.HistPage ? window.HistPage({ J, esc, avatar, st, subnav: SEL.subnav }) : null;
 
   /* ---------- informe mensual: es el mismo de la web pública (mismos datos, se actualiza solo) y solo se ve aquí ---------- */
@@ -978,7 +981,7 @@
       try { await api("/api/me"); st.authed = true; } catch (e) { if (e.message !== "401") renderLogin(e.message === "Failed to fetch" ? "No hay conexión con el servidor." : ""); return; }
     }
     const [, mode, sub, id] = h.split("/");
-    const selPage = sub === "sel" || sub === "comb" || sub === "pair" || sub === "hist";
+    const selPage = sub === "sel" || sub === "comb" || sub === "pair" || sub === "hist" || sub === "cal";
     st.mode = mode === "nac" ? "nac" : "ncaa";
     if (selPage) st.selPool = mode === "all" ? "all" : st.mode;
     window.scrollTo(0, 0);
@@ -989,6 +992,7 @@
     if (sub === "dash" && id === "detalle") return renderDash();
     if (sub === "dash" || sub === "dash2") { const R = window.DashPro({ E, st, players, playerStats, avatar, esc, f, fs, MODES, groupOf }); return R($app, shell, bindShell); }
     if (sub === "informe") return renderInforme();
+    if (sub === "cal" && CAL) { document.title = "Área privada · Calendario 2027"; return CAL.render(st.selPool, id, h.split("/")[4], $app, shell, bindShell); }
     if (selPage && SEL) { document.title = `Área privada · Selección`; if (sub === "hist" && HIST) return HIST.render(st.selPool, $app, shell, bindShell); return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
     return renderList();
   }
