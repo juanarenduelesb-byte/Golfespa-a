@@ -15,7 +15,7 @@ html.rfeg{--bg:#E8EDF4;--blob1:transparent;--blob2:transparent;--blob3:transpare
 html.rfeg[data-theme="dark"]{--bg:#060B16;--blob1:transparent;--blob2:transparent;--blob3:transparent;
   --glass:rgba(17,26,43,.9);--glass-strong:#111A2B;--glass-edge:rgba(255,255,255,.13);--glass-shadow:none;--shine:transparent;
   --fg:#F2F5FA;--fg2:#A9B4C4;--fg3:#95A1B3;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.17);
-  --accent:#5B9BFF;--accent-soft:rgba(91,155,255,.18);--on-accent:#fff;--info:#5B9BFF;--info-soft:rgba(91,155,255,.18);
+  --accent:#5B9BFF;--accent-soft:rgba(91,155,255,.18);--on-accent:#06142E;--info:#5B9BFF;--info-soft:rgba(91,155,255,.18);
   --under:#4ED17F;--good:#4ED17F;--good-soft:rgba(78,209,127,.16);--live:#FF5A63;--bad:#FF5A63;--bad-soft:rgba(230,40,49,.22);--live-soft:rgba(230,40,49,.22);
   --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.16);--warn-soft:rgba(250,200,68,.16);--over:#A9B4C4;
   --gold:#FAC844;--red:#FF5A63;--blue:#5B9BFF;
@@ -23,7 +23,7 @@ html.rfeg[data-theme="dark"]{--bg:#060B16;--blob1:transparent;--blob2:transparen
 @media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]){--bg:#060B16;--blob1:transparent;--blob2:transparent;--blob3:transparent;
   --glass:rgba(17,26,43,.9);--glass-strong:#111A2B;--glass-edge:rgba(255,255,255,.13);--glass-shadow:none;--shine:transparent;
   --fg:#F2F5FA;--fg2:#A9B4C4;--fg3:#95A1B3;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.17);
-  --accent:#5B9BFF;--accent-soft:rgba(91,155,255,.18);--on-accent:#fff;--info:#5B9BFF;--info-soft:rgba(91,155,255,.18);
+  --accent:#5B9BFF;--accent-soft:rgba(91,155,255,.18);--on-accent:#06142E;--info:#5B9BFF;--info-soft:rgba(91,155,255,.18);
   --under:#4ED17F;--good:#4ED17F;--good-soft:rgba(78,209,127,.16);--live:#FF5A63;--bad:#FF5A63;--bad-soft:rgba(230,40,49,.22);--live-soft:rgba(230,40,49,.22);
   --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.16);--warn-soft:rgba(250,200,68,.16);--over:#A9B4C4;
   --gold:#FAC844;--red:#FF5A63;--blue:#5B9BFF;
@@ -53,15 +53,15 @@ html.rfeg .nav button[aria-current="true"] .ic{background:rgba(255,255,255,.18)!
 html.rfeg .brand h1{color:var(--fg)}
 
 /* área privada: barra superior azul RFEG */
-html.rfeg .top{background:var(--blue)!important;border-color:var(--blue)!important;color:#fff}
-html.rfeg[data-theme="dark"] .top{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .top{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}}
-html.rfeg .top *{color:#fff}
-html.rfeg .top .brand span,html.rfeg .top .muted{color:rgba(255,255,255,.75)!important}
-html.rfeg .top .seg{background:rgba(255,255,255,.14)!important}
-html.rfeg .top .seg button{color:rgba(255,255,255,.82)!important}
-html.rfeg .top .seg button[aria-pressed="true"]{background:#fff!important;color:#00469B!important}
-html.rfeg .top .btn,html.rfeg .top .icon-btn{background:rgba(255,255,255,.14)!important;color:#fff!important;border-color:transparent!important}
+html.rfeg header.top{background:var(--blue)!important;border-color:var(--blue)!important;color:#fff}
+html.rfeg[data-theme="dark"] header.top{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) header.top{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}}
+html.rfeg header.top *{color:#fff}
+html.rfeg header.top .brand span,html.rfeg header.top .muted{color:rgba(255,255,255,.75)!important}
+html.rfeg header.top .seg{background:rgba(255,255,255,.14)!important}
+html.rfeg header.top .seg button{color:rgba(255,255,255,.82)!important}
+html.rfeg header.top .seg button[aria-pressed="true"]{background:#fff!important;color:#00469B!important}
+html.rfeg header.top .btn,html.rfeg header.top .icon-btn{background:rgba(255,255,255,.14)!important;color:#fff!important;border-color:transparent!important}
 
 /* dashboard «Resumen» */
 html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#F4F7FB;--pl:#CBD5E2;--pt:#0E1B2E;--pm:#566273;--pa:#00469B;--pa2:#FAC844;--pu:#1E7B45;--po:#E62831;--pw:#E0A800;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#E8EDF4;--zero:rgba(14,27,46,.28);background:transparent!important;border:0;padding:6px 0 0}
@@ -70,8 +70,8 @@ html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#111A2B;--pc2:#17233A;--
 html.rfeg .pro::before{display:none}
 html.rfeg .pr-tabs{background:var(--glass-strong);border-color:var(--glass-edge)}
 html.rfeg .pr-tabs a[aria-current="page"]{background:var(--accent);color:var(--on-accent)}
-html.rfeg .pr-seg button[aria-pressed="true"]{background:var(--pa);color:#fff}
-html.rfeg .pr-live{background:var(--pa2)}
+html.rfeg .pr-seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+html.rfeg .pr-live{background:#FAC844;flex:none;width:8px;height:8px;border-radius:50%}
 /* tarjeta principal en azul sólido, con el oro del escudo */
 html.rfeg .pr-hero{background:#00469B!important;border-color:#00469B!important;--pt:#ffffff;--pm:rgba(255,255,255,.78);--pa:#FAC844;--pu:#FAC844;color:#fff}
 html.rfeg[data-theme="dark"] .pr-hero{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}
