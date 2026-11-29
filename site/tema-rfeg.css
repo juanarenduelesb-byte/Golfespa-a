@@ -1,35 +1,35 @@
 /* Tema RFEG — minimalista, con los colores del escudo:
    rojo #E62831 (interfaz: selección, anillos, curvas, botones) y oro #FAC844 (destacados, podio, barras).
    Base neutra cálida, superficies sólidas con borde fino, sin sombras. Se activa desde tema.js. */
-html.rfeg{--bg:#F4F2EF;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(255,255,255,.9);--glass-strong:#ffffff;--glass-edge:#E2DDD6;--glass-shadow:none;--shine:transparent;
-  --fg:#1C1917;--fg2:#57514B;--fg3:#6B645D;--line:#EAE6E0;--line2:#D6D0C8;
+html.rfeg{--bg:#F5F5F7;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:#ffffff;--glass-strong:#ffffff;--glass-edge:#E3E3E8;--glass-shadow:none;--shine:transparent;
+  --fg:#1D1D1F;--fg2:#424245;--fg3:#6E6E73;--line:#EDEDF0;--line2:#D2D2D7;
   --accent:#D41F28;--accent-soft:#FCE9EA;--on-accent:#fff;--info:#D41F28;--info-soft:#FCE9EA;
   --under:#1E7B45;--good:#1E7B45;--good-soft:#E4F1E8;--live:#D41F28;--bad:#C21D25;--bad-soft:#FCE9EA;--live-soft:#FCE9EA;
-  --win:#8A6400;--warn:#8A6400;--win-soft:#FDF2D2;--warn-soft:#FDF2D2;--over:#57514B;
-  --c1:#D41F28;--c2:#E0A800;--c3:#1C1917;--c4:#1E7B45;--c5:#8A847C;--c6:#F08A8F;color-scheme:light;
+  --win:#8A6400;--warn:#8A6400;--win-soft:#FDF2D2;--warn-soft:#FDF2D2;--over:#424245;
+  --c1:#D41F28;--c2:#E0A800;--c3:#1D1D1F;--c4:#1E7B45;--c5:#8E8E93;--c6:#F08A8F;color-scheme:light;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;
   --font-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue",Arial,sans-serif;
   --r-lg:22px;--r-md:16px;--r-sm:10px}
-html.rfeg[data-theme="dark"]{--bg:#0E0C0B;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(26,23,21,.9);--glass-strong:#1A1715;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
-  --fg:#F5F3F0;--fg2:#B4ADA5;--fg3:#9E968E;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
+html.rfeg[data-theme="dark"]{--bg:#000000;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:#1C1C1E;--glass-strong:#1C1C1E;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
+  --fg:#F5F5F7;--fg2:#AEAEB2;--fg3:#98989D;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
   --accent:#FF5A60;--accent-soft:rgba(255,90,96,.15);--on-accent:#1C0A0B;--info:#FF5A60;--info-soft:rgba(255,90,96,.15);
   --under:#58C985;--good:#58C985;--good-soft:rgba(88,201,133,.14);--live:#FF5A60;--bad:#FF5A60;--bad-soft:rgba(255,90,96,.15);--live-soft:rgba(255,90,96,.15);
-  --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.14);--warn-soft:rgba(250,200,68,.14);--over:#B4ADA5;
-  --c1:#FF5A60;--c2:#FAC844;--c3:#F5F3F0;--c4:#58C985;--c5:#9E968E;--c6:#FFA3A7;color-scheme:dark}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]){--bg:#0E0C0B;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(26,23,21,.9);--glass-strong:#1A1715;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
-  --fg:#F5F3F0;--fg2:#B4ADA5;--fg3:#9E968E;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
+  --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.14);--warn-soft:rgba(250,200,68,.14);--over:#AEAEB2;
+  --c1:#FF5A60;--c2:#FAC844;--c3:#F5F5F7;--c4:#58C985;--c5:#98989D;--c6:#FFA3A7;color-scheme:dark}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]){--bg:#000000;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:#1C1C1E;--glass-strong:#1C1C1E;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
+  --fg:#F5F5F7;--fg2:#AEAEB2;--fg3:#98989D;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
   --accent:#FF5A60;--accent-soft:rgba(255,90,96,.15);--on-accent:#1C0A0B;--info:#FF5A60;--info-soft:rgba(255,90,96,.15);
   --under:#58C985;--good:#58C985;--good-soft:rgba(88,201,133,.14);--live:#FF5A60;--bad:#FF5A60;--bad-soft:rgba(255,90,96,.15);--live-soft:rgba(255,90,96,.15);
-  --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.14);--warn-soft:rgba(250,200,68,.14);--over:#B4ADA5;
-  --c1:#FF5A60;--c2:#FAC844;--c3:#F5F3F0;--c4:#58C985;--c5:#9E968E;--c6:#FFA3A7;color-scheme:dark}}
+  --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.14);--warn-soft:rgba(250,200,68,.14);--over:#AEAEB2;
+  --c1:#FF5A60;--c2:#FAC844;--c3:#F5F5F7;--c4:#58C985;--c5:#98989D;--c6:#FFA3A7;color-scheme:dark}}
 
 html.rfeg .field{display:none!important}
 html.rfeg body{background:var(--bg)!important;font-family:var(--font)!important;letter-spacing:-.005em}
 html.rfeg *{box-shadow:none!important;text-shadow:none!important}
-html.rfeg .glass{background:var(--glass)!important;backdrop-filter:blur(30px) saturate(180%)!important;-webkit-backdrop-filter:blur(30px) saturate(180%)!important;border:1px solid var(--glass-edge)!important}
+html.rfeg .glass{background:var(--glass)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:1px solid var(--glass-edge)!important}
 html.rfeg h1,html.rfeg h2{letter-spacing:-.025em!important;font-family:var(--font-display)!important;color:var(--fg)}
 html.rfeg .kpi{background:var(--glass-strong)!important;border:1px solid var(--glass-edge)}
 html.rfeg .chip.acc,html.rfeg .pill{background:var(--accent-soft);color:var(--accent)}
@@ -52,9 +52,9 @@ html.rfeg .nav button[aria-current="true"] b,html.rfeg .nav button[aria-current=
 html.rfeg header.top .brand b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#E62831;box-shadow:10px 0 0 #FAC844!important;margin:0 18px 1px 0;vertical-align:middle}
 
 /* dashboard «Resumen» */
-html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#FAF8F6;--pl:#E2DDD6;--pt:#1C1917;--pm:#6B645D;--pa:#D41F28;--pa2:#E0A800;--pn:#3F3A35;--pu:#1E7B45;--po:#D41F28;--pw:#E0A800;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#F0EDE8;--zero:rgba(28,25,23,.25);background:transparent!important;border:0;padding:6px 0 0;overflow:visible}
-html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#1A1715;--pc2:#211D1A;--pl:rgba(255,255,255,.10);--pt:#F5F3F0;--pm:#B4ADA5;--pa:#FF5A60;--pa2:#FAC844;--pn:#D9D3CC;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:transparent;--pc:#1A1715;--pc2:#211D1A;--pl:rgba(255,255,255,.10);--pt:#F5F3F0;--pm:#B4ADA5;--pa:#FF5A60;--pa2:#FAC844;--pn:#D9D3CC;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}}
+html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#F9F9FB;--pl:#E3E3E8;--pt:#1D1D1F;--pm:#6E6E73;--pa:#D41F28;--pa2:#E0A800;--pn:#48484A;--pu:#1E7B45;--po:#D41F28;--pw:#E0A800;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#EFEFF2;--zero:rgba(29,29,31,.25);background:transparent!important;border:0;padding:6px 0 0;overflow:visible}
+html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#1C1C1E;--pc2:#242426;--pl:rgba(255,255,255,.10);--pt:#F5F5F7;--pm:#AEAEB2;--pa:#FF5A60;--pa2:#FAC844;--pn:#D1D1D6;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:transparent;--pc:#1C1C1E;--pc2:#242426;--pl:rgba(255,255,255,.10);--pt:#F5F5F7;--pm:#AEAEB2;--pa:#FF5A60;--pa2:#FAC844;--pn:#D1D1D6;--pu:#58C985;--po:#FF5A60;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}}
 html.rfeg .pro::before,html.rfeg .pr-live{display:none}
 html.rfeg .pr-tabs{background:var(--line);border-color:transparent}
 html.rfeg .pr-tabs a{color:var(--fg2)}
