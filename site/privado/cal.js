@@ -599,11 +599,9 @@ window.CalPage = function (C) {
           <p class="muted" style="font-size:11.5px;margin-top:12px">Fuentes: ${c.src.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(" · ")}. Las barras de longitud, precisión, greens, viento y agua son nuestra lectura de esas descripciones.</p>
         </section>
       </div>
-      <section class="card glass sc2-card">${scorecardPro(K)}</section>
-      <section class="card glass sc2-card mc-card">${myCard(ev, K)}</section>`;
+      <section class="card glass sc2-card">${scorecardPro(K)}</section>`;
     $app.innerHTML = shell("cal", html);
     bindShell();
-    bindMyCard($app.querySelector(".mc-card"), ev, K);
     const re = () => { const y = scrollY; detail(pool, ev, focus, $app, shell, bindShell); scrollTo(0, y); };
     $app.querySelectorAll("[data-tee]").forEach(b => b.addEventListener("click", () => { H.tee[ev.id] = b.dataset.tee; re(); }));
     const how = $app.querySelector("details.how"); if (how) how.addEventListener("toggle", () => (H.how = how.open));
