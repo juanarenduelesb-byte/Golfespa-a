@@ -114,7 +114,7 @@
   function shell(active, inner) {
     const sel = active === "sel" || active === "comb" || active === "pair";
     const m = sel ? st.selPool || st.mode : st.mode;
-    const sub = active === "dash" ? "/dash" : active === "inf" ? "/informe" : sel ? "/" + active : "";
+    const sub = active === "dash" ? "/dash" : active === "dash2" ? "/dash2" : active === "inf" ? "/informe" : sel ? "/" + active : "";
     return `
       <header class="top glass noprint">
         <div class="brand"><b>Área privada</b><span>Españolas · Golf femenino</span></div>
@@ -125,7 +125,7 @@
         </div>
         <div class="seg" role="group" aria-label="Sección">
           <button data-go="#/${m === "all" ? "ncaa" : m}" aria-pressed="${active === "list"}">Jugadoras</button>
-          <button data-go="#/${m === "all" ? "ncaa" : m}/dash" aria-pressed="${active === "dash"}">Dashboard</button>
+          <button data-go="#/${m === "all" ? "ncaa" : m}/dash" aria-pressed="${active === "dash" || active === "dash2"}">Dashboard</button>
           <button data-go="#/${m}/sel" aria-pressed="${sel}">Selección</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/informe" aria-pressed="${active === "inf"}">Informe</button>
         </div>
@@ -985,6 +985,7 @@
     if (sub === "p" && id) { if (!st.pd || st.pd.pid !== id) st.pd = { pid: id, basis: null, range: "all" }; return renderPlayer(id, h.split("/")[4]); }
     if (sub === "r" && id) return renderReport(id);
     if (sub === "dash") return renderDash();
+    if (sub === "dash2") { const R = window.DashPro({ E, st, players, playerStats, avatar, esc, f, fs, MODES, groupOf }); return R($app, shell, bindShell); }
     if (sub === "informe") return renderInforme();
     if (selPage && SEL) { document.title = `Área privada · Selección`; return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
     return renderList();
