@@ -1,0 +1,84 @@
+/* Área privada — capa «premium» (VISTA PREVIA: solo con html.ui-pro).
+   Mismo lenguaje que el Dashboard «Resumen»: tarjetas blancas con borde fino, cifras grandes, eyebrows en rojo RFEG,
+   avisos con raya de color en vez de fondos llenos, botones en píldora y tablas finas. */
+html.ui-pro .page{gap:18px}
+html.ui-pro .card{padding:26px 28px;border-radius:24px}
+html.ui-pro .card h2{font-size:30px;font-weight:760;letter-spacing:-.035em!important;line-height:1.08;margin:0 0 6px}
+html.ui-pro .card h3{font-size:17px;font-weight:720;letter-spacing:-.015em;margin-bottom:16px}
+html.ui-pro .card h3 small{font-size:12.5px;font-weight:500;color:var(--fg3)}
+html.ui-pro .muted{color:var(--fg3)}
+html.ui-pro .eyebrow,html.ui-pro .group-t{color:var(--accent);font-size:11px;letter-spacing:.14em;font-weight:700}
+html.ui-pro .group-t{margin:26px 2px 12px;display:flex;align-items:center;gap:10px}
+html.ui-pro .group-t::after{content:"";flex:1;height:1px;background:var(--glass-edge)}
+
+/* botones e inputs en píldora */
+html.ui-pro .btn{border-radius:999px;padding:9px 16px;background:var(--glass-strong);border:1px solid var(--glass-edge);font-weight:650}
+html.ui-pro .btn.sm{padding:6px 13px;border-radius:999px}
+html.ui-pro .btn:hover{border-color:var(--accent);color:var(--accent);background:var(--glass-strong)}
+html.ui-pro .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+html.ui-pro .btn.pri:hover{filter:brightness(1.06);color:var(--on-accent)}
+html.ui-pro .icon-btn{border-radius:999px;background:var(--glass-strong);border:1px solid var(--glass-edge)}
+html.ui-pro .inp{border-radius:14px;padding:12px 14px;border-color:var(--glass-edge);background:var(--glass-strong)}
+html.ui-pro .inp:focus{border-color:var(--accent);outline:3px solid var(--accent-soft);outline-offset:0}
+html.ui-pro .search{background:var(--glass-strong);border:1px solid var(--glass-edge);border-radius:999px;padding:9px 14px}
+html.ui-pro .subnav{gap:4px;padding:3px;border-radius:999px;background:var(--line);display:inline-flex}
+html.ui-pro .subnav a{border:0!important;background:transparent!important;border-radius:999px;color:var(--fg2)!important;padding:7px 15px}
+html.ui-pro .subnav a[aria-current="page"]{background:var(--glass-strong)!important;color:var(--accent)!important;outline:1px solid var(--glass-edge);outline-offset:-1px}
+html.ui-pro .pick button{background:var(--glass-strong);border:1px solid var(--glass-edge);padding:6px 12px}
+html.ui-pro .pick button[aria-pressed="true"]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+html.ui-pro .chip{border-radius:999px;font-weight:650;padding:3px 10px}
+
+/* cifras: como las tarjetas del Resumen */
+html.ui-pro .kpis{gap:14px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+html.ui-pro .kpi{padding:18px 18px 16px;border-radius:20px;background:var(--glass-strong)!important;border:1px solid var(--glass-edge)}
+html.ui-pro .kpi .l{font-size:10.5px;letter-spacing:.13em;color:var(--fg3)}
+html.ui-pro .kpi .v{font-size:34px;font-weight:760;letter-spacing:-.045em;margin-top:10px}
+html.ui-pro .kpi .s{font-size:12px;color:var(--fg3);margin-top:6px;line-height:1.4}
+
+/* avisos: tarjeta blanca con raya de color, sin fondos llenos */
+html.ui-pro .state,html.ui-pro .pd-box,html.ui-pro .infobox,html.ui-pro .warnbox,html.ui-pro .badbox{background:var(--glass-strong)!important;border:1px solid var(--glass-edge);border-left:3px solid var(--fg3);border-radius:18px;padding:16px 18px;color:var(--fg)}
+html.ui-pro .state.good,html.ui-pro .pd-box.g{border-left-color:var(--good)}
+html.ui-pro .state.bad,html.ui-pro .pd-box.b,html.ui-pro .badbox{border-left-color:var(--bad)}
+html.ui-pro .pd-box.a,html.ui-pro .infobox{border-left-color:var(--accent)}
+html.ui-pro .warnbox{border-left-color:#E0A800}
+html.ui-pro .state.good .eyebrow,html.ui-pro .pd-box.g h4{color:var(--good)}
+html.ui-pro .state.bad .eyebrow,html.ui-pro .pd-box.b h4,html.ui-pro .badbox{color:var(--bad)}
+html.ui-pro .pd-box h4{letter-spacing:.13em;font-size:10.5px;margin-bottom:8px}
+html.ui-pro .state p{font-size:14px;line-height:1.5}
+
+/* tablas finas */
+html.ui-pro th{font-size:10px;letter-spacing:.12em;color:var(--fg3);padding:10px 10px;border-bottom:1px solid var(--glass-edge)}
+html.ui-pro td{padding:12px 10px;border-bottom:1px solid var(--line);font-size:13.5px}
+html.ui-pro tbody tr:last-child td{border-bottom:0}
+html.ui-pro tr.clk:hover td{background:var(--accent-soft)}
+html.ui-pro tr.lp td{background:transparent;color:var(--fg3)}
+html.ui-pro td.n{font-weight:600}
+
+/* lista de jugadoras: galería */
+html.ui-pro .plist{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+html.ui-pro .card-p{background:var(--glass-strong);border:1px solid var(--glass-edge);border-radius:20px;padding:16px 18px;gap:14px}
+html.ui-pro .card-p:hover{border-color:var(--accent);transform:translateY(-2px)}
+html.ui-pro .card-p .av{width:54px;height:54px}
+html.ui-pro .card-p .nm{font-size:15px;font-weight:700;letter-spacing:-.01em}
+html.ui-pro .card-p .sub{color:var(--fg3)}
+html.ui-pro .card-p .stats{margin-top:8px}
+html.ui-pro .nodata{opacity:.55}
+
+/* ficha: portada */
+html.ui-pro .av.lg{width:96px;height:96px;font-size:28px;border:1px solid var(--glass-edge)}
+html.ui-pro .card .row>.av.lg+div h2{font-size:40px!important;margin-bottom:6px}
+
+/* subida */
+html.ui-pro .drop{border:1.5px dashed var(--line2);border-radius:22px;padding:34px;background:var(--glass-strong)}
+html.ui-pro .drop:hover,html.ui-pro .drop.over{border-color:var(--accent);background:var(--accent-soft)}
+html.ui-pro .drop b{font-size:17px;letter-spacing:-.01em}
+
+/* acceso */
+html.ui-pro .login{max-width:420px;padding:38px 34px;border-radius:28px}
+html.ui-pro .login h1{font-size:30px;letter-spacing:-.035em}
+html.ui-pro .login h1::before{content:"";display:block;width:26px;height:8px;margin-bottom:18px;background:radial-gradient(circle at 4px 4px,#E62831 4px,transparent 4.5px),radial-gradient(circle at 18px 4px,#FAC844 4px,transparent 4.5px)}
+html.ui-pro .login .btn.pri{border-radius:999px;padding:13px}
+
+/* gráficos */
+html.ui-pro .chart text{fill:var(--fg3)}
+html.ui-pro .legend{color:var(--fg3)}
