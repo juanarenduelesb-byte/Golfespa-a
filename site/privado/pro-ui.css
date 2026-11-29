@@ -520,3 +520,31 @@ html.rfeg .rec-hud .seg.rt-tabs{background:rgba(255,255,255,.14)!important}
 .co-help{margin:12px 0 0;padding-left:18px;font-size:12px;color:var(--fg3);line-height:1.5}.co-help b{color:var(--fg2)}
 .co-extra .sc2-l{font-size:11.5px}
 @media(max-width:700px){.co-num,.co-wide{width:calc(100% - 3px)!important;max-width:40px;font-size:10px}.co-extra .sc2-l{font-size:9.5px;padding-left:6px}}
+/* banderas y estrategia del entrenador */
+.co-pinbtn{all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;box-sizing:border-box;margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--line);font-size:13px;font-weight:600;color:var(--fg2)}
+.co-pinbtn b{color:var(--accent)}.co-pinbtn:hover,.co-pinbtn:focus-visible{background:var(--line2)}
+.co-dlg{border:0;padding:0;border-radius:26px;width:min(980px,94vw);max-height:88vh;background:var(--bg);color:var(--fg);box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.co-dlg::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
+.co-dh{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 24px 14px;background:var(--bg)}
+.co-dh h3{margin:0;font-size:20px}.co-dh p{margin:4px 0 0;font-size:13px}
+.co-pins{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;padding:4px 24px 12px}
+.co-pin{padding:12px;border-radius:18px;background:var(--line);display:flex;flex-direction:column;gap:8px;align-items:center}
+.co-ph{display:flex;gap:8px;align-items:center;width:100%;font-size:12px;color:var(--fg2)}.co-ph b{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--fg);color:var(--bg);font-size:12px;flex:none}
+.co-pg{display:grid;grid-template-columns:repeat(3,30px);grid-template-rows:repeat(3,26px);gap:3px;padding:8px;border-radius:46% 46% 42% 42%;background:radial-gradient(circle at 45% 40%,#b3ec84,#7cc35a)}
+.co-pg button{all:unset;cursor:pointer;border-radius:50%;display:grid;place-items:center}
+.co-pg button::after{content:"";width:7px;height:7px;border-radius:50%;background:rgba(30,60,20,.35)}
+.co-pg button:hover::after{background:rgba(30,60,20,.7)}
+.co-pg button[aria-pressed="true"]::after{width:14px;height:14px;background:#D41F28;box-shadow:0 0 0 3px #fff}
+.co-pg button:focus-visible{outline:2px solid var(--fg)}
+.co-pclr{all:unset;cursor:pointer;font-size:12px;font-weight:600;color:var(--accent)}.co-pclr.off{cursor:default;color:var(--fg3);font-weight:500}
+.co-dfoot{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 24px 20px;background:var(--bg);border-top:1px solid var(--line)}.co-dfoot .muted{font-size:12px;flex:1;min-width:220px}
+.co-t.on{background:var(--bg);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
+.co-ev{display:inline-grid;place-items:center;min-width:34px;height:24px;padding:0 4px;border-radius:8px;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;font-style:normal}
+.co-ev.g{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}.co-ev.w{background:color-mix(in srgb,#e8930c 18%,transparent);color:#b86e00}.co-ev.b{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.co-best{font-size:11.5px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.co-strat .sc2-foot .sc2-key i{width:auto;height:auto}
+.co-idea{display:flex;flex-direction:column;gap:6px;margin-top:14px;font-size:13px;font-weight:600;color:var(--fg2)}
+.co-idea textarea{font:inherit;font-weight:400;color:var(--fg);padding:10px 12px;border-radius:14px;border:1px solid var(--line2);background:var(--bg);resize:vertical}
+.co-eval{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.co-eval h4{margin:12px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)}
+@media(max-width:700px){.co-dh,.co-pins,.co-dfoot{padding-left:14px;padding-right:14px}.co-pins{grid-template-columns:repeat(2,1fr)}.co-ev{min-width:0;width:calc(100% - 2px);font-size:9.5px;padding:0}.co-strat .sc2-head .row{flex-wrap:wrap}}
+.co-pnow{font-size:12px;color:var(--fg2);text-align:center}

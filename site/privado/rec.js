@@ -137,31 +137,58 @@ window.RecView = function (root, D, meta) {
     const ca = P && Math.abs(P.ab) > .2 ? 1 + .04 * P.ab : 1, sand = P && P.sand != null ? P.sand : null;
     return { D, sd, fir: fir2, gir: gir2, scr: scr2, pg: pg2, bias, P, ca, sand, season: { fir, gir, scr, pg }, pgir: (r, lie) => base(Math.max(25, r), k, lie), miss: { fir: m.fir == null, gir: m.gir == null, scr: m.scr == null } };
   }
+  /* posición de bandera de cada hoyo: delante/medio/detrás × izquierda/centro/derecha (la pone el entrenador) */
+  const pinCode = k => (CTX && CTX.pin && CTX.pin[k]) || "";
+  const GEX = info.map((o, k) => { // forma del green respecto al sentido del juego
+    const g = F.green.map(P => ({ P, d: dist(centroid(P), o.pin) })).sort((a, b) => a.d - b.d)[0];
+    const L = o.L, prev = L[L.length - 2] || L[0], du = [o.pin[0] - prev[0], o.pin[1] - prev[1]], dl = Math.hypot(...du) || 1, u = [du[0] / dl, du[1] / dl], n = [-u[1], u[0]];
+    if (!g || g.d > 45) return { u, n, f: -12, b: 12, l: -10, r: 10 };
+    const a = g.P.map(q => (q[0] - o.pin[0]) * u[0] + (q[1] - o.pin[1]) * u[1]), c = g.P.map(q => (q[0] - o.pin[0]) * n[0] + (q[1] - o.pin[1]) * n[1]);
+    return { u, n, f: Math.min(...a), b: Math.max(...a), l: Math.min(...c), r: Math.max(...c) };
+  });
+  function pinOf(k) {
+    const o = info[k], c = pinCode(k); if (!c) return o.pin;
+    const G = GEX[k], d = c[0] === "f" ? G.f * .55 : c[0] === "b" ? G.b * .55 : 0, s = c[1] === "l" ? G.l * .55 : c[1] === "r" ? G.r * .55 : 0;
+    return [o.pin[0] + G.u[0] * d + G.n[0] * s, o.pin[1] + G.u[1] * d + G.n[1] * s];
+  }
   function strategy(o, M) {
-    const scaleW = o.len / o.m, pin = o.pin, gb = (o.notes.find(n => /junto al green/.test(n)) || "0").match(/\d+/);
+    const k0 = info.indexOf(o), pc0 = pinCode(k0), side = pc0 && pc0[1] !== "c";
+    const scaleW = o.len / o.m, pin = pinOf(k0), gb = (o.notes.find(n => /junto al green/.test(n)) || "0").match(/\d+/);
     const fb = Math.min(.5, .12 * (gb ? +gb[0] : 0)), scrE = M.sand != null ? M.scr * (1 - fb) + Math.min(M.scr, M.sand) * fb : M.scr * (1 - .25 * fb);
-    const fail = 3.05, ok = 2;
+    const fail = 3.05, ok = 2, scrP = scrE * (side ? .93 : 1);
     const memo = new Map();
     const wT = windOn(o.bT), wA = windOn(o.bA), fT = plays(wT.hw), fA = plays(wA.hw), roll = rollOf(), gust = CTX && CTX.gust ? 1.4 : 1;
     // el viento quita greens aunque se compense la distancia (control, rachas) y empeora el putt
     const wn = CTX && CTX.wind ? CTX.wind : 0;
-    const xwA = Math.max(.6, 1 - (.0035 * wn + .004 * Math.abs(wA.cw)) * gust), pgW = .003 * wn * gust;
+    const xwA = Math.max(.6, 1 - (.0035 * wn + .004 * Math.abs(wA.cw)) * gust) * (side ? .95 : 1), pgW = .003 * wn * gust;
     const lam = CTX ? ({ conservadora: .5, neutra: 0, agresiva: -.15 }[CTX.att || "neutra"]) : 0;
+    function goGreen(r, lie) { // ir a green desde r metros
+      const reach = { tee: 200, fairway: 195, rough: 170, bunker: 150, trees: 120 }[lie] || 170, rp = r * fA;
+      if (rp > reach) return null;
+      const p = M.pgir(rp, lie) * xwA, sc = scrP * (1 - 1.2 * pgW);
+      return { e: 1 + p * (M.pg + pgW) + (1 - p) * (sc * ok + (1 - sc) * fail), how: { kind: "green", r, p } };
+    }
+    function layup(r, lie) { // la mejor forma de dejarla corta
+      const CAP = { tee: 230, fairway: 205, rough: 165, bunker: 130, trees: 90 }[lie] || 165;
+      const PF = { tee: .95, fairway: .95, rough: .8, bunker: .75, trees: .6 }[lie] || .8;
+      const PEN = { rough: .05, bunker: .12, trees: .35 }[lie] || 0;
+      let best = null;
+      if (r > 110) for (const L of [70, 90, 110]) {
+        const adv = r - L; if (adv * fA > Math.min(M.D - 15, CAP) || adv < 40) continue;
+        const pf = Math.min(.95, PF * (.75 + .3 * M.fir)), e = 1 + PEN + pf * from(L, "fairway").e + (1 - pf) * from(L, "rough").e;
+        if (!best || e < best.e) best = { e, how: { kind: "layup", r, L, adv } };
+      }
+      return best;
+    }
     function from(r, lie) { // golpes esperados hasta meterla desde r metros
       const key = lie + Math.round(r / 4); if (memo.has(key)) return memo.get(key);
-      const reach = { tee: 200, fairway: 195, rough: 170, bunker: 150, trees: 120 }[lie] || 170;
       let best = Infinity, how = null;
-      const rp = r * fA;
-      if (rp <= reach) { const p = M.pgir(rp, lie) * xwA; best = 1 + p * (M.pg + pgW) + (1 - p) * (scrE * (1 - 1.2 * pgW) * ok + (1 - scrE * (1 - 1.2 * pgW)) * fail); how = { kind: "green", r, p }; }
+      const g0 = goGreen(r, lie); if (g0) { best = g0.e; how = g0.how; }
       // desde rough, búnker o árboles el golpe de colocación es más corto, menos preciso y a veces cuesta algo más
       const CAP = { tee: 230, fairway: 205, rough: 165, bunker: 130, trees: 90 }[lie] || 165;
       const PF = { tee: .95, fairway: .95, rough: .8, bunker: .75, trees: .6 }[lie] || .8;
       const PEN = { rough: .05, bunker: .12, trees: .35 }[lie] || 0;
-      if (r > 110) for (const L of [70, 90, 110]) { // dejarla a una distancia cómoda
-        const adv = r - L; if (adv * fA > Math.min(M.D - 15, CAP) || adv < 40) continue;
-        const pf = Math.min(.95, PF * (.75 + .3 * M.fir)), e = 1 + PEN + pf * from(L, "fairway").e + (1 - pf) * from(L, "rough").e;
-        if (e < best - .005) { best = e; how = { kind: "layup", r, L, adv }; }
-      }
+      const l0 = layup(r, lie); if (l0 && l0.e < best - .005) { best = l0.e; how = l0.how; }
       if (!isFinite(best)) { // demasiado lejos para cualquier plan: avanzar lo que se pueda
         const adv = Math.min(r - 60, (M.D - 25) / fA, CAP / fA), pf = Math.min(.9, PF * (.75 + .3 * M.fir));
         best = 1 + PEN + pf * from(r - adv, "fairway").e + (1 - pf) * from(r - adv, "rough").e; how = { kind: "layup", r, L: Math.round(r - adv), adv };
@@ -169,21 +196,46 @@ window.RecView = function (root, D, meta) {
       const out = { e: best, how }; memo.set(key, out); return out;
     }
     const E = (r, lie) => from(r, lie).e;
+    // evaluar el plan que proponga el entrenador con el mismo modelo
+    function evalPlan(pl) {
+      if (o.par === 3) {
+        const base = from(o.m, "tee").e, plays = o.m * fA * (M.ca || 1), cd = CLUBD[pl.c];
+        const aw = .3 * (wA.cw || 0) * o.m / 100, aBest = aw >= 3 ? "r" : aw <= -3 ? "l" : "c";
+        const miss = cd ? Math.max(0, Math.abs(cd - plays) - 8) : 0, aimPen = pl.a && pl.a !== aBest ? .04 : 0;
+        return { e: base + .012 * miss + aimPen, note: miss ? `${pl.c} para ${Math.round(plays)} m: se queda ${cd < plays ? "corto" : "largo"} unos ${Math.round(Math.abs(cd - plays))} m` : "" };
+      }
+      const cd = pl.c && CLUBD[pl.c] != null ? M.D - CLUBD[pl.c] : null;
+      const side = pl.a === "l" ? [-24, -20, -16, -12, -8, -4] : pl.a === "r" ? [4, 8, 12, 16, 20, 24] : pl.a === "c" ? [0] : AIMS;
+      const t = cd ? teeOpt(pl.c, cd, side) : null;
+      if (cd && !t) return { e: null, note: `con ${pl.c.toLowerCase()} no se llega a una distancia jugable` };
+      const T = t || teeOpt(BEST.club, BEST.cd, side);
+      let e = T.e;
+      if (pl.s === "g" || pl.s === "l") { // segundo golpe: a green o dejarla corta, desde donde cae de media
+        const land = [T.c[0] + T.nrm[0] * T.mu * scaleW, T.c[1] + T.nrm[1] * T.mu * scaleW], r = dist(land, pin) / scaleW, fr = from(r, "fairway").e;
+        const forced = pl.s === "g" ? goGreen(r, "fairway") : layup(r, "fairway");
+        e += forced ? forced.e - fr : .25;
+      }
+      return { e, note: "" };
+    }
+    const CLUBD = { Driver: 0, "Madera 3": 18, "Madera 5": 28, "Híbrido": 38, "Hierro 4": 48, "Hierro 5": 55, "Hierro 6": 65, "Hierro 7": 75, "Hierro 8": 87, "Hierro 9": 98, Wedge: 112, "Sand wedge": 125 };
     if (o.par === 3) {
+      Object.assign(CLUBD, { Driver: 215, "Madera 3": 192, "Madera 5": 182, "Híbrido": 170, "Hierro 4": 165, "Hierro 5": 158, "Hierro 6": 150, "Hierro 7": 137, "Hierro 8": 122, "Hierro 9": 107, Wedge: 90, "Sand wedge": 72 });
       const f = from(o.m, "tee");
-      return { exp: f.e, tee: null, second: f.how, alts: [], par3: true, fT, fA, wT, wA, ca: M.ca };
+      return { exp: f.e, tee: null, second: f.how, alts: [], par3: true, fT, fA, wT, wA, ca: M.ca, evalPlan, pin };
     }
     // salida: cada palo y cada punto de apuntado
     const clubs = [["Driver", M.D], ["Madera 3", M.D - 18], ["Híbrido", M.D - 38], ["Hierro 5", M.D - 55]];
     const opts = [];
-    for (const [cname, cd] of clubs) {
-      const x = Math.min(cd * roll / fT, o.m - 60); if (x < 120) continue;
+    let BEST = null;
+    const AIMS = []; for (let a = -24; a <= 24; a += 4) AIMS.push(a);
+    function teeOpt(cname, cd, aims) {
+      const x = Math.min(cd * roll / fT, o.m - 60); if (x < 120) return null;
       const c = along(o.L, x * scaleW), c2 = along(o.L, Math.min(x * scaleW + 2, o.len));
       const dir = [c2[0] - c[0], c2[1] - c[1]], dl = Math.hypot(...dir) || 1, nrm = [-dir[1] / dl, dir[0] / dl];
       const drift = -.3 * wT.cw * x / 100, sd0 = M.sd * (cd / M.D) ** 1.1;
       const sd = Math.hypot(sd0 * (1 + .004 * wn * gust), Math.abs(drift) * .35 * gust), bias = M.bias * (cd / M.D);
       let bestA = null;
-      for (let a = -24; a <= 24; a += 4) {
+      for (const a of aims) {
         const mu = a + bias + drift;
         let e = 1, pw = 0, cats = {};
         for (let s = -60; s <= 60; s += 3) {
@@ -197,12 +249,13 @@ window.RecView = function (root, D, meta) {
         const risk = (cats.water || 0) + .5 * (cats.trees || 0) + .25 * (cats.bunker || 0), sc = e + lam * risk;
         if (!bestA || sc < bestA.sc) bestA = { e, sc, a, mu, cats, x, c, nrm, sd, drift, bias };
       }
-      opts.push({ club: cname, d: Math.round(x), ...bestA });
+      return { club: cname, cd, d: Math.round(x), ...bestA };
     }
+    for (const [cname, cd] of clubs) { const t = teeOpt(cname, cd, AIMS); if (t) opts.push(t); }
     opts.sort((a, b) => a.sc - b.sc);
-    const t = opts[0], land = [t.c[0] + t.nrm[0] * t.mu * scaleW, t.c[1] + t.nrm[1] * t.mu * scaleW];
+    const t = opts[0]; BEST = t; const land = [t.c[0] + t.nrm[0] * t.mu * scaleW, t.c[1] + t.nrm[1] * t.mu * scaleW];
     const r2 = dist(land, pin) / scaleW, nxt = from(r2, "fairway");
-    return { exp: t.e, tee: t, land, second: nxt.how, alts: opts.slice(1, 3), r2, fT, fA, wT, wA, ca: M.ca };
+    return { exp: t.e, tee: t, land, second: nxt.how, alts: opts.slice(1, 3), r2, fT, fA, wT, wA, ca: M.ca, evalPlan, pin };
   }
   const STRAT = new Map();
   function strat(k) { const pl = st.p; if (!pl) return null; const key = k + "|" + pl.p.id + "|" + driveOf(pl.p.id) + "|" + VER; if (!STRAT.has(key)) STRAT.set(key, strategy(info[k], model(pl))); return STRAT.get(key); }
@@ -288,7 +341,7 @@ window.RecView = function (root, D, meta) {
 
   function planFor(k) {
     const o = info[k], S = strat(k); if (!S) return o.shots;
-    const pin = o.pin, out = [];
+    const pin = pinOf(k), out = [];
     const prev = o.L[o.L.length - 2] || o.L[0], u = (() => { const d = [pin[0] - prev[0], pin[1] - prev[1]], l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l]; })();
     const nrm = [-u[1], u[0]], near = (m, side) => [pin[0] - u[0] * m + nrm[0] * side, pin[1] - u[1] * m + nrm[1] * side];
     let at = o.tee;
@@ -537,7 +590,7 @@ window.RecView = function (root, D, meta) {
       info.forEach((o, k) => { const p = screen(o.pin); const b = document.createElement("button"); const S = strat(k), dd = S ? S.exp - o.par : 0; b.className = "rp" + (S ? (dd < -.05 ? " g" : dd > .25 ? " b" : " n") : ""); b.style.transform = `translate(${p[0]}px,${p[1]}px)`; b.textContent = k + 1; b.title = `Hoyo ${k + 1} · par ${o.par} · ${o.m} m${S ? ` · esperado ${f2(S.exp)}` : ""}`;
         b.addEventListener("mouseenter", () => hl(k)); b.addEventListener("mouseleave", () => hl(-1)); b.addEventListener("click", () => goHole(k)); pins.appendChild(b); });
     } else {
-      const o = info[st.i], p = screen(o.pin), t = screen(o.tee);
+      const o = info[st.i], p = screen(pinOf(st.i)), t = screen(o.tee);
       if (st.book) pins.insertAdjacentHTML("beforeend", bookLabels());
       pins.insertAdjacentHTML("beforeend", `<div class="rflag" style="transform:translate(${p[0]}px,${p[1]}px)"><i></i><span>${st.i + 1}</span></div><div class="rtee" style="transform:translate(${t[0]}px,${t[1]}px)">Salida</div>`);
     }
@@ -664,8 +717,21 @@ window.RecView = function (root, D, meta) {
     });
     return { player: st.p.p, M, P: M.P, holes, exp: holes.reduce((a, h) => a + h.exp, 0), calm: holes.reduce((a, h) => a + h.calm, 0), par: parT };
   }
+  function bestPlan(k) { // el plan de la web en el mismo formato que el del entrenador
+    const S = strat(k), o = info[k]; if (!S) return null;
+    if (S.par3) { const cw = S.wA ? S.wA.cw : 0, aim = .3 * cw * o.m / 100; return { c: club(Math.round(o.m * (S.fA || 1) * (S.ca || 1))), a: aim >= 3 ? "r" : aim <= -3 ? "l" : "c", s: "" }; }
+    const a = S.tee.a; return { c: S.tee.club, a: a >= 4 ? "r" : a <= -4 ? "l" : "c", s: S.second && S.second.kind === "layup" ? "l" : "g" };
+  }
+  function evalCoach(plan) {
+    if (!st.p) return null;
+    return info.map((o, k) => {
+      const S = strat(k), p = plan && plan[k];
+      if (!p || (!p.c && !p.a && !p.s)) return { k, set: false, best: S.exp, bp: bestPlan(k) };
+      const r = S.evalPlan(p); return { k, set: true, e: r.e, note: r.note, best: S.exp, bp: bestPlan(k) };
+    });
+  }
   return {
-    goHole, overview, summary,
+    goHole, overview, summary, evalCoach, bestPlan, pinInfo: k => ({ code: pinCode(k) }),
     setCtx(c) { CTX = c; VER++; STRAT.clear(); refresh(); },
     setPractice(p) { PRAC = p || {}; VER++; STRAT.clear(); refresh(); },
     setPlayer(pid) { stop(); const i = PLAYERS.findIndex(x => x.p.id === pid); st.p = i < 0 ? null : PLAYERS[i]; refresh(); },
