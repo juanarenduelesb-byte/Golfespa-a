@@ -1,33 +1,30 @@
-/* Tema RFEG — colores del escudo de la Real Federación Española de Golf:
-   azul #00469B (cinta), rojo #E62831 (escudo), oro #FAC844 (león y corona), pizarra #465060 (letras).
-   Superficies sólidas estilo Apple, vidrio con bordes visibles y sin sombras. Se activa desde tema.js. */
-html.rfeg{--bg:#E8EDF4;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(255,255,255,.92);--glass-strong:#ffffff;--glass-edge:#CBD5E2;--glass-shadow:none;--shine:transparent;
-  --fg:#0E1B2E;--fg2:#465060;--fg3:#566273;--line:#DCE3EC;--line2:#C3CEDC;
-  --accent:#00469B;--accent-soft:#E0EAF7;--on-accent:#fff;--info:#00469B;--info-soft:#E0EAF7;
-  --under:#1E7B45;--good:#1E7B45;--good-soft:#E2F2E8;--live:#D41F28;--bad:#D41F28;--bad-soft:#FCE4E5;--live-soft:#FCE4E5;
-  --win:#8A5F00;--warn:#8A5F00;--win-soft:#FEF1C8;--warn-soft:#FEF1C8;--over:#465060;
-  --gold:#FAC844;--red:#E62831;--blue:#00469B;
-  --c1:#00469B;--c2:#E62831;--c3:#D9A300;--c4:#1E7B45;--c5:#465060;--c6:#6C8FD8;color-scheme:light;
+/* Tema RFEG — premium y minimalista, estilo Apple.
+   Superficies neutras; color principal: azul petróleo de la RFEG (#163E4B).
+   Colores del escudo solo en los datos: oro (#FAC844 / #C99A1E) destacado, rojo (#E62831) peor, verde bajo par. */
+html.rfeg{--bg:#EEF0F3;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(255,255,255,.9);--glass-strong:#ffffff;--glass-edge:#D7DCE3;--glass-shadow:none;--shine:transparent;
+  --fg:#111827;--fg2:#465060;--fg3:#5B6573;--line:#E3E7EC;--line2:#CDD3DB;
+  --accent:#163E4B;--accent-soft:#E2EBEE;--on-accent:#fff;--info:#163E4B;--info-soft:#E2EBEE;
+  --under:#1E7B45;--good:#1E7B45;--good-soft:#E3F1E8;--live:#D41F28;--bad:#D41F28;--bad-soft:#FBE7E8;--live-soft:#FBE7E8;
+  --win:#8A6400;--warn:#8A6400;--win-soft:#FBF0CF;--warn-soft:#FBF0CF;--over:#465060;
+  --c1:#163E4B;--c2:#E62831;--c3:#C99A1E;--c4:#1E7B45;--c5:#00469B;--c6:#7A8796;color-scheme:light;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;
   --font-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue",Arial,sans-serif;
   --r-lg:22px;--r-md:16px;--r-sm:10px}
-html.rfeg[data-theme="dark"]{--bg:#060B16;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(17,26,43,.9);--glass-strong:#111A2B;--glass-edge:rgba(255,255,255,.13);--glass-shadow:none;--shine:transparent;
-  --fg:#F2F5FA;--fg2:#A9B4C4;--fg3:#95A1B3;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.17);
-  --accent:#5B9BFF;--accent-soft:rgba(91,155,255,.18);--on-accent:#06142E;--info:#5B9BFF;--info-soft:rgba(91,155,255,.18);
-  --under:#4ED17F;--good:#4ED17F;--good-soft:rgba(78,209,127,.16);--live:#FF5A63;--bad:#FF5A63;--bad-soft:rgba(230,40,49,.22);--live-soft:rgba(230,40,49,.22);
-  --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.16);--warn-soft:rgba(250,200,68,.16);--over:#A9B4C4;
-  --gold:#FAC844;--red:#FF5A63;--blue:#5B9BFF;
-  --c1:#5B9BFF;--c2:#FF5A63;--c3:#FAC844;--c4:#4ED17F;--c5:#C9D2DF;--c6:#9DB7FF;color-scheme:dark}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]){--bg:#060B16;--blob1:transparent;--blob2:transparent;--blob3:transparent;
-  --glass:rgba(17,26,43,.9);--glass-strong:#111A2B;--glass-edge:rgba(255,255,255,.13);--glass-shadow:none;--shine:transparent;
-  --fg:#F2F5FA;--fg2:#A9B4C4;--fg3:#95A1B3;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.17);
-  --accent:#5B9BFF;--accent-soft:rgba(91,155,255,.18);--on-accent:#06142E;--info:#5B9BFF;--info-soft:rgba(91,155,255,.18);
-  --under:#4ED17F;--good:#4ED17F;--good-soft:rgba(78,209,127,.16);--live:#FF5A63;--bad:#FF5A63;--bad-soft:rgba(230,40,49,.22);--live-soft:rgba(230,40,49,.22);
-  --win:#FAC844;--warn:#FAC844;--win-soft:rgba(250,200,68,.16);--warn-soft:rgba(250,200,68,.16);--over:#A9B4C4;
-  --gold:#FAC844;--red:#FF5A63;--blue:#5B9BFF;
-  --c1:#5B9BFF;--c2:#FF5A63;--c3:#FAC844;--c4:#4ED17F;--c5:#C9D2DF;--c6:#9DB7FF;color-scheme:dark}}
+html.rfeg[data-theme="dark"]{--bg:#0B0D10;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(23,26,31,.9);--glass-strong:#17191E;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
+  --fg:#F3F4F6;--fg2:#A7AFBA;--fg3:#929BA7;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
+  --accent:#7FC3D4;--accent-soft:rgba(127,195,212,.14);--on-accent:#061418;--info:#7FC3D4;--info-soft:rgba(127,195,212,.14);
+  --under:#58C985;--good:#58C985;--good-soft:rgba(88,201,133,.14);--live:#FF5A63;--bad:#FF5A63;--bad-soft:rgba(230,40,49,.18);--live-soft:rgba(230,40,49,.18);
+  --win:#F2C14E;--warn:#F2C14E;--win-soft:rgba(242,193,78,.14);--warn-soft:rgba(242,193,78,.14);--over:#A7AFBA;
+  --c1:#7FC3D4;--c2:#FF5A63;--c3:#F2C14E;--c4:#58C985;--c5:#8FB2FF;--c6:#B9C2CE;color-scheme:dark}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]){--bg:#0B0D10;--blob1:transparent;--blob2:transparent;--blob3:transparent;
+  --glass:rgba(23,26,31,.9);--glass-strong:#17191E;--glass-edge:rgba(255,255,255,.10);--glass-shadow:none;--shine:transparent;
+  --fg:#F3F4F6;--fg2:#A7AFBA;--fg3:#929BA7;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
+  --accent:#7FC3D4;--accent-soft:rgba(127,195,212,.14);--on-accent:#061418;--info:#7FC3D4;--info-soft:rgba(127,195,212,.14);
+  --under:#58C985;--good:#58C985;--good-soft:rgba(88,201,133,.14);--live:#FF5A63;--bad:#FF5A63;--bad-soft:rgba(230,40,49,.18);--live-soft:rgba(230,40,49,.18);
+  --win:#F2C14E;--warn:#F2C14E;--win-soft:rgba(242,193,78,.14);--warn-soft:rgba(242,193,78,.14);--over:#A7AFBA;
+  --c1:#7FC3D4;--c2:#FF5A63;--c3:#F2C14E;--c4:#58C985;--c5:#8FB2FF;--c6:#B9C2CE;color-scheme:dark}}
 
 html.rfeg .field{display:none!important}
 html.rfeg body{background:var(--bg)!important;font-family:var(--font)!important;letter-spacing:-.005em}
@@ -37,45 +34,30 @@ html.rfeg h1,html.rfeg h2{letter-spacing:-.025em!important;font-family:var(--fon
 html.rfeg .kpi{background:var(--glass-strong)!important;border:1px solid var(--glass-edge)}
 html.rfeg .chip.acc,html.rfeg .pill{background:var(--accent-soft);color:var(--accent)}
 
-/* controles segmentados: el elegido, relleno azul (sólido) */
+/* controles segmentados como en Apple: carril gris y pastilla blanca con borde fino */
 html.rfeg .seg{background:var(--line)!important}
-html.rfeg .seg button[aria-pressed="true"],html.rfeg .seg button[aria-selected="true"]{background:var(--accent)!important;color:var(--on-accent)!important}
-html.rfeg .subnav a{background:var(--glass-strong);border:1px solid var(--glass-edge)}
-html.rfeg .subnav a[aria-current="page"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+html.rfeg .seg button[aria-pressed="true"],html.rfeg .seg button[aria-selected="true"]{background:var(--glass-strong)!important;color:var(--fg)!important;outline:1px solid var(--glass-edge);outline-offset:-1px}
+html.rfeg[data-theme="dark"] .seg button[aria-pressed="true"],html.rfeg[data-theme="dark"] .seg button[aria-selected="true"]{background:rgba(255,255,255,.14)!important}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .seg button[aria-pressed="true"],html.rfeg:not([data-theme="light"]) .seg button[aria-selected="true"]{background:rgba(255,255,255,.14)!important}}
+html.rfeg .subnav a{background:transparent;border:1px solid var(--glass-edge);color:var(--fg2)}
+html.rfeg .subnav a[aria-current="page"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 html.rfeg .btn.pri,html.rfeg button.pri{background:var(--accent)!important;color:var(--on-accent)!important}
 
-/* web pública: menú lateral con la sección activa en azul */
-html.rfeg .nav button[aria-current="true"]{background:var(--accent)!important;color:var(--on-accent)!important}
-html.rfeg .nav button[aria-current="true"] *{color:var(--on-accent)!important}
-html.rfeg .nav button[aria-current="true"] .ic{background:rgba(255,255,255,.18)!important}
-html.rfeg .brand h1{color:var(--fg)}
-
-/* área privada: barra superior azul RFEG */
-html.rfeg header.top{background:var(--blue)!important;border-color:var(--blue)!important;color:#fff}
-html.rfeg[data-theme="dark"] header.top{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) header.top{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}}
-html.rfeg header.top *{color:#fff}
-html.rfeg header.top .brand span,html.rfeg header.top .muted{color:rgba(255,255,255,.75)!important}
-html.rfeg header.top .seg{background:rgba(255,255,255,.14)!important}
-html.rfeg header.top .seg button{color:rgba(255,255,255,.82)!important}
-html.rfeg header.top .seg button[aria-pressed="true"]{background:#fff!important;color:#00469B!important}
-html.rfeg header.top .btn,html.rfeg header.top .icon-btn{background:rgba(255,255,255,.14)!important;color:#fff!important;border-color:transparent!important}
+/* web pública: sección activa del menú lateral en gris suave con el icono en petróleo */
+html.rfeg .nav button[aria-current="true"]{background:var(--line)!important}
+html.rfeg .nav button[aria-current="true"] .ic{background:var(--glass-strong)!important;color:var(--accent)!important;outline:1px solid var(--glass-edge)}
 
 /* dashboard «Resumen» */
-html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#F4F7FB;--pl:#CBD5E2;--pt:#0E1B2E;--pm:#566273;--pa:#00469B;--pa2:#FAC844;--pu:#1E7B45;--po:#E62831;--pw:#E0A800;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#E8EDF4;--zero:rgba(14,27,46,.28);background:transparent!important;border:0;padding:6px 0 0}
-html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#111A2B;--pc2:#17233A;--pl:rgba(255,255,255,.13);--pt:#F2F5FA;--pm:#A9B4C4;--pa:#5B9BFF;--pa2:#FAC844;--pu:#4ED17F;--po:#FF5A63;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.08);--zero:rgba(255,255,255,.28)}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:transparent;--pc:#111A2B;--pc2:#17233A;--pl:rgba(255,255,255,.13);--pt:#F2F5FA;--pm:#A9B4C4;--pa:#5B9BFF;--pa2:#FAC844;--pu:#4ED17F;--po:#FF5A63;--pw:#FAC844;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.08);--zero:rgba(255,255,255,.28)}}
-html.rfeg .pro::before{display:none}
-html.rfeg .pr-tabs{background:var(--glass-strong);border-color:var(--glass-edge)}
-html.rfeg .pr-tabs a[aria-current="page"]{background:var(--accent);color:var(--on-accent)}
-html.rfeg .pr-seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
-html.rfeg .pr-live{background:#FAC844;flex:none;width:8px;height:8px;border-radius:50%}
-/* tarjeta principal en azul sólido, con el oro del escudo */
-html.rfeg .pr-hero{background:#00469B!important;border-color:#00469B!important;--pt:#ffffff;--pm:rgba(255,255,255,.78);--pa:#FAC844;--pu:#FAC844;color:#fff}
-html.rfeg[data-theme="dark"] .pr-hero{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}
-@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pr-hero{background:#0A2E66!important;border-color:rgba(255,255,255,.12)!important}}
-html.rfeg .pr-hero .pr-chip{background:rgba(255,255,255,.16);color:#fff}
-html.rfeg .pr-hero .pr-chip.up{background:#FAC844;color:#1d1500}
-html.rfeg .pr-lr .rk.lead{background:#FAC844;color:#1d1500}
-html.rfeg .pr-in .pr-in-v{color:var(--pa)}
-html.rfeg .pr-rec-v{color:var(--pa)}
+html.rfeg .pro{--pb:transparent;--pc:#ffffff;--pc2:#F6F7F9;--pl:#D7DCE3;--pt:#111827;--pm:#5B6573;--pa:#163E4B;--pa2:#C99A1E;--pu:#1E7B45;--po:#E62831;--pw:#E0AE2E;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:#EDF0F3;--zero:rgba(17,24,39,.25);background:transparent!important;border:0;padding:6px 0 0}
+html.rfeg[data-theme="dark"] .pro{--pb:transparent;--pc:#17191E;--pc2:#1D2026;--pl:rgba(255,255,255,.10);--pt:#F3F4F6;--pm:#A7AFBA;--pa:#7FC3D4;--pa2:#F2C14E;--pu:#58C985;--po:#FF5A63;--pw:#F2C14E;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pro{--pb:transparent;--pc:#17191E;--pc2:#1D2026;--pl:rgba(255,255,255,.10);--pt:#F3F4F6;--pm:#A7AFBA;--pa:#7FC3D4;--pa2:#F2C14E;--pu:#58C985;--po:#FF5A63;--pw:#F2C14E;--gl1:transparent;--gl2:transparent;--gl3:transparent;--trk:rgba(255,255,255,.07);--zero:rgba(255,255,255,.25)}}
+html.rfeg .pro::before,html.rfeg .pr-live{display:none}
+html.rfeg .pr-tabs{background:var(--line);border-color:transparent}
+html.rfeg .pr-tabs a{color:var(--fg2)}
+html.rfeg .pr-tabs a[aria-current="page"]{background:var(--glass-strong);color:var(--fg);outline:1px solid var(--glass-edge);outline-offset:-1px}
+html.rfeg .pr-seg{background:var(--line);border-color:transparent}
+html.rfeg .pr-seg button[aria-pressed="true"]{background:var(--glass-strong);color:var(--fg);outline:1px solid var(--glass-edge);outline-offset:-1px}
+html.rfeg .pr-lr .rk.lead{background:#FBEFC9;color:#6B4E00}
+html.rfeg[data-theme="dark"] .pr-lr .rk.lead{background:rgba(242,193,78,.18);color:#F2C14E}
+@media (prefers-color-scheme:dark){html.rfeg:not([data-theme="light"]) .pr-lr .rk.lead{background:rgba(242,193,78,.18);color:#F2C14E}}
+html.rfeg .pr-chip.up{background:var(--good-soft);color:var(--good)}
