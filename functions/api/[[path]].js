@@ -201,6 +201,42 @@ async function getFile(env, id) {
   });
 }
 
+/* ---------- entrenador: condiciones y vueltas de práctica por torneo ---------- */
+const MAX_COACH = 60_000;
+let coachReady = false;
+async function coachTable(env) {
+  if (coachReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS coach (k TEXT PRIMARY KEY, ev TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS coach_ev ON coach(ev)").run();
+  coachReady = true;
+}
+const COACH_K = /^[a-z0-9]{2,20}\|[a-z0-9|._-]{1,80}$/i;
+async function listCoach(env, url) {
+  await coachTable(env);
+  const ev = url.searchParams.get("ev") || "";
+  if (!/^[a-z0-9]{2,20}$/i.test(ev)) return json({ error: "Torneo no válido" }, 400);
+  const r = await env.DB.prepare("SELECT k,data,updated FROM coach WHERE ev=?").bind(ev).all();
+  return json({ items: (r.results || []).map(x => ({ k: x.k, updated: x.updated, data: JSON.parse(x.data) })) });
+}
+async function putCoach(env, req, k) {
+  if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
+  await coachTable(env);
+  if (!COACH_K.test(k)) return json({ error: "Clave no válida" }, 400);
+  const raw = await req.text();
+  if (raw.length > MAX_COACH) return json({ error: "Demasiados datos" }, 413);
+  let data; try { data = JSON.parse(raw); } catch (e) { return json({ error: "Datos no válidos" }, 400); }
+  const ev = k.split("|")[0], now = Date.now();
+  await env.DB.prepare("INSERT INTO coach (k,ev,data,updated) VALUES (?,?,?,?) ON CONFLICT(k) DO UPDATE SET data=excluded.data, updated=excluded.updated").bind(k, ev, JSON.stringify(data), now).run();
+  return json({ ok: true, updated: now });
+}
+async function delCoach(env, req, k) {
+  if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
+  await coachTable(env);
+  if (!COACH_K.test(k)) return json({ error: "Clave no válida" }, 400);
+  await env.DB.prepare("DELETE FROM coach WHERE k=?").bind(k).run();
+  return json({ ok: true });
+}
+
 export async function onRequest(ctx) {
   const { request: req, env } = ctx;
   const url = new URL(req.url);
@@ -213,6 +249,10 @@ export async function onRequest(ctx) {
     if (!ses) return json({ error: "Sesión caducada o no iniciada" }, 401);
     if (path === "/api/me") return json({ ok: true, exp: ses.exp });
     if (path === "/api/ega" && req.method === "GET") return json(EGA);
+    if (path === "/api/coach" && req.method === "GET") return await listCoach(env, url);
+    let mc = path.match(/^\/api\/coach\/(.+)$/);
+    if (mc && req.method === "PUT") return await putCoach(env, req, decodeURIComponent(mc[1]));
+    if (mc && req.method === "DELETE") return await delCoach(env, req, decodeURIComponent(mc[1]));
     if (path === "/api/reports" && req.method === "GET") return await listReports(env, url);
     if (path === "/api/reports" && req.method === "POST") return await saveReport(env, req);
     let m = path.match(/^\/api\/reports\/([0-9a-f-]+)$/);

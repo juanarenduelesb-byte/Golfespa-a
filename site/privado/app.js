@@ -962,7 +962,7 @@
 
   /* ---------- selección de equipos (team.js) ---------- */
   const SEL = window.SelPages ? window.SelPages({ E, J, esc, f, fs, dShort, KPI, st, avatar, toast, first, groupOf }) : null;
-  const CAL = window.CalPage ? window.CalPage({ J, esc, avatar, st, playerStats }) : null;
+  const CAL = window.CalPage ? window.CalPage({ J, esc, avatar, st, playerStats, api }) : null;
   const HIST = SEL && window.HistPage ? window.HistPage({ J, esc, avatar, st, subnav: SEL.subnav }) : null;
 
   /* ---------- informe mensual: es el mismo de la web pública (mismos datos, se actualiza solo) y solo se ve aquí ---------- */

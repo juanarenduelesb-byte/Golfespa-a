@@ -8,6 +8,8 @@ window.RecView = function (root, D, meta) {
   const F = D.f, HOLES = D.holes;
   const st = { mode: "overview", i: 0, cam: null, busy: false, playing: false, shot: -1, timer: 0, p: null, book: false, meas: null };
   const PLAYERS = meta.players || [];
+  /* modo entrenador: condiciones del día y vueltas de práctica (las pone el panel del entrenador) */
+  let CTX = meta.ctx || null, PRAC = meta.practice || {}, VER = 0;
   const LS = "esp-drive";
   const driveOf = id => { try { return +JSON.parse(localStorage.getItem(LS) || "{}")[id] || 225; } catch (e) { return 225; } };
   const setDrive = (id, v) => { try { const o = JSON.parse(localStorage.getItem(LS) || "{}"); o[id] = v; localStorage.setItem(LS, JSON.stringify(o)); } catch (e) {} };
@@ -48,7 +50,8 @@ window.RecView = function (root, D, meta) {
     if (fb) notes.push(`${fb} búnker${fb > 1 ? "es" : ""} de calle`);
     if (gb) notes.push(`${gb} búnker${gb > 1 ? "es" : ""} junto al green`);
     if (gArea) notes.push(gArea > 650 ? `Green grande (${Math.round(gArea)} m²)` : gArea < 420 ? `Green pequeño (${Math.round(gArea)} m²)` : `Green de ${Math.round(gArea)} m²`);
-    return { h, L, tee, pin, len, m, par, si: meta.si[k], notes, shots: plan(L, len, m, par) };
+    const brg = (a, b) => (Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI + 360) % 360;
+    return { h, L, tee, pin, len, m, par, si: meta.si[k], notes, shots: plan(L, len, m, par), bT: brg(L[0], L[1]), bA: brg(L[L.length - 2], pin) };
   });
 
   /* ---------- estrategia según las estadísticas de una jugadora ----------
@@ -64,40 +67,82 @@ window.RecView = function (root, D, meta) {
   const Phi = x => { const t = 1 / (1 + .2316419 * Math.abs(x)), d = .3989423 * Math.exp(-x * x / 2), p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
   const PhiInv = p => { let lo = -5, hi = 5; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (Phi(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; };
   const LIE = { tee: .25, fairway: 0, rough: -1.0, bunker: -1.7, trees: -2.2 };
+  function pracStats(pid) {
+    const R = (PRAC[pid] || []).filter(r => r && r.holes);
+    const o = { rounds: R.length, n: 0, score: 0, par: 0, fwN: 0, fw: 0, L: 0, R: 0, gN: 0, g: 0, pgN: 0, pt: 0, scrN: 0, scrOk: 0, pen: 0, last: null, drive: null };
+    const dr = [];
+    R.forEach(r => {
+      r.holes.forEach((h, k) => {
+        if (!h || !+h.s) return; const par = meta.pars[k]; o.n++; o.score += +h.s; o.par += par; o.pen += +h.pen || 0;
+        if (par > 3 && h.f) { o.fwN++; if (h.f === "c") o.fw++; else if (h.f === "l") o.L++; else if (h.f === "r") o.R++; }
+        if (h.g === 1 || h.g === 0) { o.gN++; if (h.g) { o.g++; if (+h.p) { o.pgN++; o.pt += +h.p; } } else { o.scrN++; if (+h.s <= par) o.scrOk++; } }
+      });
+      if (+r.drive) dr.push(+r.drive);
+    });
+    o.fir = o.fwN ? o.fw / o.fwN : null; o.gir = o.gN ? o.g / o.gN : null; o.pg = o.pgN ? o.pt / o.pgN : null; o.scr = o.scrN ? o.scrOk / o.scrN : null;
+    o.drive = dr.length ? Math.round(dr.reduce((a, b) => a + b, 0) / dr.length) : null;
+    o.last = R.length ? R[R.length - 1] : null;
+    return o;
+  }
+  // viento: «viene de» CTX.dir (0 = norte). En contra > 0; cruzado > 0 = viene de la derecha (la bola se va a la izquierda)
+  function windOn(b) { if (!CTX || !CTX.wind) return { hw: 0, cw: 0 }; const d = (CTX.dir - b) * Math.PI / 180; return { hw: CTX.wind * Math.cos(d), cw: CTX.wind * Math.sin(d) }; }
+  function plays(hw) { if (!CTX) return 1; return (1 + (hw > 0 ? .006 * hw : .0035 * hw)) * (1 + .0025 * (20 - (CTX.temp == null ? 20 : CTX.temp))) * (CTX.rain === "lluvia" ? 1.015 : 1); }
+  const rollOf = () => (!CTX ? 1 : ({ duras: 1.05, normal: 1, blandas: .95 }[CTX.firm || "normal"]) * ({ seco: 1, llovizna: .985, lluvia: .95 }[CTX.rain || "seco"]));
   function model(pl) {
     const m = pl.m || {}, pct = v => (v == null ? null : v > 1 ? v / 100 : v);
     const fir = Math.min(.93, Math.max(.4, pct(m.fir) ?? .7)), gir = Math.min(.9, Math.max(.3, pct(m.gir) ?? .62));
     const scr = Math.min(.8, Math.max(.2, pct(m.scr) ?? .5));
     const pg = Math.min(2.1, Math.max(1.6, m.puttsGir || (m.putts && gir ? (m.putts - (1 - gir) * 1.25) / (gir * 18) : 1.86)));
-    const D = driveOf(pl.p.id), sd = 15 / PhiInv((1 + fir) / 2);
+    let fir2 = fir, gir2 = gir, scr2 = scr, pg2 = pg, bias = 0, P = null;
+    if (CTX) { // la vuelta de práctica pesa lo que diga el entrenador (y menos si hay pocos hoyos)
+      P = pracStats(pl.p.id); const w = CTX.w == null ? .4 : CTX.w;
+      const mix = (a, b, n) => (b == null || !n ? a : a + (b - a) * w * Math.min(1, n / 9));
+      fir2 = mix(fir, P.fir, P.fwN); gir2 = mix(gir, P.gir, P.gN); scr2 = mix(scr, P.scr, P.scrN); pg2 = mix(pg, P.pg, P.pgN);
+      const pins = { facil: [.03, .04, -.03], normal: [0, 0, 0], dificil: [-.05, -.06, .05] }[CTX.pins || "normal"];
+      gir2 += pins[0]; scr2 += pins[1]; pg2 += pins[2] + .025 * ((CTX.stimp || 10.5) - 10.5);
+      if (CTX.rain === "lluvia") scr2 -= .03;
+      fir2 = Math.min(.95, Math.max(.3, fir2)); gir2 = Math.min(.92, Math.max(.2, gir2)); scr2 = Math.min(.85, Math.max(.15, scr2)); pg2 = Math.min(2.2, Math.max(1.55, pg2));
+    }
+    const D = CTX && P && P.drive ? P.drive : driveOf(pl.p.id);
+    let sd = 15 / PhiInv((1 + fir2) / 2);
+    if (CTX) {
+      sd *= { seco: 1, llovizna: 1.04, lluvia: 1.08 }[CTX.rain || "seco"];
+      if (P.fwN >= 4) bias = Math.max(-.9, Math.min(.9, 1.3 * (P.R - P.L) / P.fwN)) * sd; // tendencia a fallar a un lado
+    }
     // curva de greens en regulación de una jugadora de élite, desplazada para que su media coincida con su % real
     const base = (r, k, lie) => 1 / (1 + Math.exp((r - 172) / 30 - k - LIE[lie]));
     let lo = -3, hi = 3;
-    for (let it = 0; it < 40; it++) { const k = (lo + hi) / 2; let a = 0, n = 0; for (let r = 90; r <= 190; r += 10) { a += fir * base(r, k, "fairway") + (1 - fir) * base(r, k, "rough"); n++; } if (a / n < gir) lo = k; else hi = k; }
+    for (let it = 0; it < 40; it++) { const k = (lo + hi) / 2; let a = 0, n = 0; for (let r = 90; r <= 190; r += 10) { a += fir2 * base(r, k, "fairway") + (1 - fir2) * base(r, k, "rough"); n++; } if (a / n < gir2) lo = k; else hi = k; }
     const k = (lo + hi) / 2;
-    return { D, sd, fir, gir, scr, pg, pgir: (r, lie) => base(Math.max(25, r), k, lie), miss: { fir: m.fir == null, gir: m.gir == null, scr: m.scr == null } };
+    return { D, sd, fir: fir2, gir: gir2, scr: scr2, pg: pg2, bias, P, season: { fir, gir, scr, pg }, pgir: (r, lie) => base(Math.max(25, r), k, lie), miss: { fir: m.fir == null, gir: m.gir == null, scr: m.scr == null } };
   }
   function strategy(o, M) {
     const scaleW = o.len / o.m, pin = o.pin, gb = (o.notes.find(n => /junto al green/.test(n)) || "0").match(/\d+/);
     const fb = Math.min(.5, .12 * (gb ? +gb[0] : 0)), scrE = M.scr * (1 - .25 * fb);
     const fail = 3.05, ok = 2;
     const memo = new Map();
+    const wT = windOn(o.bT), wA = windOn(o.bA), fT = plays(wT.hw), fA = plays(wA.hw), roll = rollOf(), gust = CTX && CTX.gust ? 1.4 : 1;
+    // el viento quita greens aunque se compense la distancia (control, rachas) y empeora el putt
+    const wn = CTX && CTX.wind ? CTX.wind : 0;
+    const xwA = Math.max(.6, 1 - (.0035 * wn + .004 * Math.abs(wA.cw)) * gust), pgW = .003 * wn * gust;
+    const lam = CTX ? ({ conservadora: .5, neutra: 0, agresiva: -.15 }[CTX.att || "neutra"]) : 0;
     function from(r, lie) { // golpes esperados hasta meterla desde r metros
       const key = lie + Math.round(r / 4); if (memo.has(key)) return memo.get(key);
       const reach = { tee: 200, fairway: 195, rough: 170, bunker: 150, trees: 120 }[lie] || 170;
       let best = Infinity, how = null;
-      if (r <= reach) { const p = M.pgir(r, lie); best = 1 + p * M.pg + (1 - p) * (scrE * ok + (1 - scrE) * fail); how = { kind: "green", r, p }; }
+      const rp = r * fA;
+      if (rp <= reach) { const p = M.pgir(rp, lie) * xwA; best = 1 + p * (M.pg + pgW) + (1 - p) * (scrE * (1 - 1.2 * pgW) * ok + (1 - scrE * (1 - 1.2 * pgW)) * fail); how = { kind: "green", r, p }; }
       // desde rough, búnker o árboles el golpe de colocación es más corto, menos preciso y a veces cuesta algo más
       const CAP = { tee: 230, fairway: 205, rough: 165, bunker: 130, trees: 90 }[lie] || 165;
       const PF = { tee: .95, fairway: .95, rough: .8, bunker: .75, trees: .6 }[lie] || .8;
       const PEN = { rough: .05, bunker: .12, trees: .35 }[lie] || 0;
       if (r > 110) for (const L of [70, 90, 110]) { // dejarla a una distancia cómoda
-        const adv = r - L; if (adv > Math.min(M.D - 15, CAP) || adv < 40) continue;
+        const adv = r - L; if (adv * fA > Math.min(M.D - 15, CAP) || adv < 40) continue;
         const pf = Math.min(.95, PF * (.75 + .3 * M.fir)), e = 1 + PEN + pf * from(L, "fairway").e + (1 - pf) * from(L, "rough").e;
         if (e < best - .005) { best = e; how = { kind: "layup", r, L, adv }; }
       }
       if (!isFinite(best)) { // demasiado lejos para cualquier plan: avanzar lo que se pueda
-        const adv = Math.min(r - 60, M.D - 25, CAP), pf = Math.min(.9, PF * (.75 + .3 * M.fir));
+        const adv = Math.min(r - 60, (M.D - 25) / fA, CAP / fA), pf = Math.min(.9, PF * (.75 + .3 * M.fir));
         best = 1 + PEN + pf * from(r - adv, "fairway").e + (1 - pf) * from(r - adv, "rough").e; how = { kind: "layup", r, L: Math.round(r - adv), adv };
       }
       const out = { e: best, how }; memo.set(key, out); return out;
@@ -105,56 +150,92 @@ window.RecView = function (root, D, meta) {
     const E = (r, lie) => from(r, lie).e;
     if (o.par === 3) {
       const f = from(o.m, "tee");
-      return { exp: f.e, tee: null, second: f.how, alts: [], par3: true };
+      return { exp: f.e, tee: null, second: f.how, alts: [], par3: true, fT, fA, wT, wA };
     }
     // salida: cada palo y cada punto de apuntado
     const clubs = [["Driver", M.D], ["Madera 3", M.D - 18], ["Híbrido", M.D - 38], ["Hierro 5", M.D - 55]];
     const opts = [];
     for (const [cname, cd] of clubs) {
-      const x = Math.min(cd, o.m - 60); if (x < 120) continue;
+      const x = Math.min(cd * roll / fT, o.m - 60); if (x < 120) continue;
       const c = along(o.L, x * scaleW), c2 = along(o.L, Math.min(x * scaleW + 2, o.len));
       const dir = [c2[0] - c[0], c2[1] - c[1]], dl = Math.hypot(...dir) || 1, nrm = [-dir[1] / dl, dir[0] / dl];
-      const sd = M.sd * (cd / M.D) ** 1.1;
+      const drift = -.3 * wT.cw * x / 100, sd0 = M.sd * (cd / M.D) ** 1.1;
+      const sd = Math.hypot(sd0 * (1 + .004 * wn * gust), Math.abs(drift) * .35 * gust), bias = M.bias * (cd / M.D);
       let bestA = null;
-      for (let a = -12; a <= 12; a += 4) {
+      for (let a = -24; a <= 24; a += 4) {
+        const mu = a + bias + drift;
         let e = 1, pw = 0, cats = {};
-        for (let s = -48; s <= 48; s += 3) {
-          const w = Phi((s + 1.5 - a) / sd) - Phi((s - 1.5 - a) / sd); if (w < 1e-4) continue;
+        for (let s = -60; s <= 60; s += 3) {
+          const w = Phi((s + 1.5 - mu) / sd) - Phi((s - 1.5 - mu) / sd); if (w < 1e-4) continue;
           const pt = [c[0] + nrm[0] * s * scaleW, c[1] + nrm[1] * s * scaleW];
           const lie = lieAt(pt), r = dist(pt, pin) / scaleW;
           cats[lie] = (cats[lie] || 0) + w; pw += w;
           e += lie === "water" ? w * (1 + E(r + 10, "rough")) : w * E(r, lie);
         }
         e += (1 - pw) * (E(Math.max(60, o.m - x), "rough") + .15);
-        if (!bestA || e < bestA.e) bestA = { e, a, cats, x, c, nrm, sd };
+        const risk = (cats.water || 0) + .5 * (cats.trees || 0) + .25 * (cats.bunker || 0), sc = e + lam * risk;
+        if (!bestA || sc < bestA.sc) bestA = { e, sc, a, mu, cats, x, c, nrm, sd, drift, bias };
       }
       opts.push({ club: cname, d: Math.round(x), ...bestA });
     }
-    opts.sort((a, b) => a.e - b.e);
-    const t = opts[0], land = [t.c[0] + t.nrm[0] * t.a * scaleW, t.c[1] + t.nrm[1] * t.a * scaleW];
+    opts.sort((a, b) => a.sc - b.sc);
+    const t = opts[0], land = [t.c[0] + t.nrm[0] * t.mu * scaleW, t.c[1] + t.nrm[1] * t.mu * scaleW];
     const r2 = dist(land, pin) / scaleW, nxt = from(r2, "fairway");
-    return { exp: t.e, tee: t, land, second: nxt.how, alts: opts.slice(1, 3), r2 };
+    return { exp: t.e, tee: t, land, second: nxt.how, alts: opts.slice(1, 3), r2, fT, fA, wT, wA };
   }
   const STRAT = new Map();
-  function strat(k) { const pl = st.p; if (!pl) return null; const key = k + "|" + pl.p.id + "|" + driveOf(pl.p.id); if (!STRAT.has(key)) STRAT.set(key, strategy(info[k], model(pl))); return STRAT.get(key); }
+  function strat(k) { const pl = st.p; if (!pl) return null; const key = k + "|" + pl.p.id + "|" + driveOf(pl.p.id) + "|" + VER; if (!STRAT.has(key)) STRAT.set(key, strategy(info[k], model(pl))); return STRAT.get(key); }
+  // la misma jugadora sin condiciones especiales (para ver qué cambia por el tiempo)
+  function stratCalm(k) { if (!st.p || !CTX) return null; const keep = CTX; CTX = Object.assign({}, keep, { wind: 0, rain: "seco", temp: 20, firm: "normal", stimp: 10.5, pins: "normal" }); try { return strategy(info[k], model(st.p)); } finally { CTX = keep; } }
   const f1 = v => v.toFixed(1).replace(".", ","), f2 = v => v.toFixed(2).replace(".", ",");
   const pc = v => Math.round(v * 100) + "%";
   function stratNotes(o, S, M) {
     const out = [];
+    if (CTX) { const c = condLine(o, S); if (c) out.push(`<span class="cond">${c}</span>`); }
     if (S.par3) {
-      const h = S.second;
-      out.push(`<b>Salida:</b> ${club(o.m)} a ${o.m} m al centro del green · ${pc(h.p)} de greens`);
+      const h = S.second, pl = Math.round(o.m * (S.fA || 1)), cw = S.wA ? S.wA.cw : 0, aim = Math.round(.3 * cw * o.m / 100);
+      out.push(`<b>Salida:</b> ${club(pl)} a ${o.m} m${pl !== o.m ? ` (juega como ${pl} m)` : ""}${Math.abs(aim) >= 3 ? `, apuntando ${Math.abs(aim)} m a la ${aim > 0 ? "derecha" : "izquierda"} de la bandera` : " al centro del green"} · ${pc(h.p)} de greens`);
       return out;
     }
-    const t = S.tee, side = t.a > 2 ? "a la derecha del centro" : t.a < -2 ? "a la izquierda del centro" : "al centro de la calle";
+    const t = S.tee, side = t.a > 2 ? `apuntando ${t.a} m a la derecha del centro` : t.a < -2 ? `apuntando ${-t.a} m a la izquierda del centro` : "al centro de la calle";
     out.push(`<b>Salida:</b> ${t.club} (${t.d} m) ${side} · ${pc(t.cats.fairway || 0)} de calles`);
+    if (CTX && (Math.abs(t.drift) >= 4 || Math.abs(t.bias) >= 4)) out.push(`<span class="alt">${[Math.abs(t.drift) >= 4 ? `el viento la mueve ${Math.round(Math.abs(t.drift))} m a la ${t.drift > 0 ? "derecha" : "izquierda"}` : "", Math.abs(t.bias) >= 4 ? `suele fallar a la ${t.bias > 0 ? "derecha" : "izquierda"} (${Math.round(Math.abs(t.bias))} m)` : ""].filter(Boolean).join(" y ")}: por eso apunta ahí</span>`);
     const risk = ["bunker", "water", "trees"].filter(k => (t.cats[k] || 0) > .04).map(k => `${pc(t.cats[k])} ${k === "bunker" ? "búnker" : k === "water" ? "agua" : "árboles"}`);
     if (risk.length) out.push(`<span class="warn">Riesgo con ese golpe: ${risk.join(" · ")}</span>`);
     const h = S.second;
-    if (h && h.kind === "layup") out.push(`<b>Segundo:</b> dejarla a ${h.L} m (${club(h.adv)}) y entrar con ${club(h.L)}`);
-    else if (h) out.push(`<b>Segundo:</b> ${club(h.r)} desde ${Math.round(h.r)} m · ${pc(h.p)} de greens`);
+    const fa = S.fA || 1;
+    if (h && h.kind === "layup") out.push(`<b>Segundo:</b> dejarla a ${h.L} m (${club(h.adv * fa)}) y entrar con ${club(h.L * fa)}`);
+    else if (h) out.push(`<b>Segundo:</b> ${club(h.r * fa)} desde ${Math.round(h.r)} m${Math.abs(fa - 1) > .03 ? ` (juega como ${Math.round(h.r * fa)} m)` : ""} · ${pc(h.p)} de greens`);
     if (S.alts[0]) out.push(S.alts[0].e - S.exp < .01 ? `<span class="alt">Con ${S.alts[0].club.toLowerCase()} daría lo mismo</span>` : `<span class="alt">Con ${S.alts[0].club.toLowerCase()}: ${f2(S.alts[0].e)} (${f2(S.alts[0].e - S.exp)} golpes más)</span>`);
     return out;
+  }
+
+  const compass = b => ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"][Math.round(((b % 360) + 360) % 360 / 45) % 8];
+  function windWords(w) {
+    const hw = w.hw, cw = w.cw, parts = [];
+    if (Math.abs(hw) >= 3) parts.push(hw > 0 ? "en contra" : "a favor");
+    if (Math.abs(cw) >= 3) parts.push(`de ${cw > 0 ? "la derecha" : "la izquierda"}`);
+    return parts.length ? parts.join(" y ") : "casi sin efecto";
+  }
+  function condLine(o, S) {
+    if (!CTX) return "";
+    const b = [];
+    if (CTX.wind) b.push(`Viento ${CTX.wind} km/h ${windWords(S.par3 ? S.wA : S.wT)}`);
+    const pl = Math.round(o.m * ((S.fT || 1) + (S.fA || 1)) / 2);
+    if (Math.abs(pl - o.m) >= 4) b.push(`el hoyo juega como ${pl} m`);
+    return b.join(" · ");
+  }
+  function pracLine(k) {
+    if (!CTX || !st.p) return "";
+    const P = pracStats(st.p.p.id), h = P.last && P.last.holes[k]; if (!h || !+h.s) return "";
+    const par = info[k].par, d = +h.s - par;
+    const bits = [`${h.s} (${d === 0 ? "par" : d > 0 ? "+" + d : d})`];
+    if (par > 3 && h.f) bits.push(h.f === "c" ? "calle" : h.f === "l" ? "calle fallada a la izquierda" : "calle fallada a la derecha");
+    if (h.c) bits.push(h.c);
+    if (h.g === 1 || h.g === 0) bits.push(h.g ? "green en regulación" : "sin green");
+    if (+h.p) bits.push(`${h.p} putts`);
+    if (+h.pen) bits.push(`${h.pen} de penalidad`);
+    return `En la práctica: ${bits.join(" · ")}`;
   }
 
   /* golpe a golpe haciendo el par: salida, segundo (y tercero en pares 5) y dos putts */
@@ -187,9 +268,10 @@ window.RecView = function (root, D, meta) {
     let at = o.tee;
     if (!S.par3) { out.push({ a: at, b: S.land, d: S.tee.d, club: S.tee.club, kind: "full" }); at = S.land; }
     let h = S.second;
-    if (h && h.kind === "layup") { const b = along(o.L, (o.m - h.L) * o.len / o.m); out.push({ a: at, b, d: Math.round(h.adv), club: club(h.adv), kind: "full" }); at = b; h = { kind: "green", r: h.L }; }
+    const fa = S.fA || 1;
+    if (h && h.kind === "layup") { const b = along(o.L, (o.m - h.L) * o.len / o.m); out.push({ a: at, b, d: Math.round(h.adv), club: club(h.adv * fa), kind: "full" }); at = b; h = { kind: "green", r: h.L }; }
     const r = h ? h.r : o.m; const g = near(r > 120 ? 8 : 5, 3);
-    out.push({ a: at, b: g, d: Math.round(r), club: club(r), kind: "full" });
+    out.push({ a: at, b: g, d: Math.round(r), club: club(r * fa), kind: "full" });
     const mid = near(1.1, 0);
     out.push({ a: g, b: mid, d: Math.round(dist(g, pin) / (o.len / o.m)), club: "Putt", kind: "putt" });
     out.push({ a: mid, b: pin.slice(), d: 1, club: "Putt", kind: "putt", holed: true });
@@ -284,7 +366,7 @@ window.RecView = function (root, D, meta) {
       <svg class="rec-fx" aria-hidden="true"></svg>
       <div class="rec-pins"></div>
       <div class="rec-hud rec-top"></div>
-      ${PLAYERS.length ? `<div class="rec-hud rec-who"><label>Jugar como</label><select class="rec-sel"><option value="">Par (visión general)</option>${PLAYERS.map((p, k) => `<option value="${k}">${esc(p.p.n)}</option>`).join("")}</select><div class="rec-drive"></div></div>` : ""}
+      ${meta.coach ? `<div class="rec-hud rec-who"><label>Plan para</label><b class="rec-name">Elige una jugadora en el panel</b><div class="rec-drive"></div></div>` : PLAYERS.length ? `<div class="rec-hud rec-who"><label>Jugar como</label><select class="rec-sel"><option value="">Par (visión general)</option>${PLAYERS.map((p, k) => `<option value="${k}">${esc(p.p.n)}</option>`).join("")}</select><div class="rec-drive"></div></div>` : ""}
       <div class="rec-hud rec-shots"></div>
       <div class="rec-attr">${esc(D.attribution)} · dibujo estilizado</div>
     </div>
@@ -412,6 +494,7 @@ window.RecView = function (root, D, meta) {
       ${o.notes.length && !st.book ? `<ul class="rt-notes">${o.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
       <div class="seg rt-tabs" aria-label="Vista del hoyo"><button data-bk="0" aria-pressed="${!st.book}">Juego</button><button data-bk="1" aria-pressed="${st.book}">Librito</button></div>
       ${st.book ? bookPanel() : ""}
+      ${!st.book && pracLine(st.i) ? `<div class="rt-prac">${esc(pracLine(st.i))}</div>` : ""}
       ${S && !st.book ? `<div class="rt-strat"><div class="rt-exp"><span>Esperado</span><b>${f2(S.exp)}</b><em class="${S.exp - o.par < -.05 ? "g" : S.exp - o.par > .25 ? "b" : ""}">${sgn(S.exp - o.par).replace(",", ",")}</em></div><ul>${stratNotes(o, S).map(x => `<li>${x}</li>`).join("")}</ul></div>` : ""}`;
     shotsEl.innerHTML = `<button class="icon-btn rs-nav" data-prev aria-label="Hoyo anterior">‹</button>
       <div class="rs-list">${shots.map((s, k) => `<div class="rs${k === st.shot ? " on" : k < st.shot ? " done" : ""}"><b>${k + 1}</b><span>${s.club}</span><em>${s.kind === "putt" ? (s.holed ? "dentro" : s.d + " m") : s.d + " m"}</em></div>`).join("")}</div>
@@ -519,12 +602,13 @@ window.RecView = function (root, D, meta) {
   function renderDrive() {
     if (!driveEl) return;
     if (!st.p) { driveEl.innerHTML = ""; return; }
-    const D = driveOf(st.p.p.id), M = model(st.p);
+    const M = model(st.p), D = M.D, fromPrac = CTX && M.P && M.P.drive;
+    if (fromPrac) { driveEl.innerHTML = `<div class="rd-row"><span>Su drive</span><b>${D} m</b><em>de la práctica</em></div>`; return; }
     driveEl.innerHTML = `<div class="rd-row"><span>Su drive</span><button class="icon-btn" data-d="-5" aria-label="Menos">−</button><b>${D} m</b><button class="icon-btn" data-d="5" aria-label="Más">+</button></div>
       <div class="rd-sub">Calles ${pc(M.fir)} · Greens ${pc(M.gir)} · Scrambling ${pc(M.scr)} · ${f2(M.pg)} putts/green${M.miss.fir || M.miss.gir || M.miss.scr ? " · <i>falta algún dato: uso la media</i>" : ""}</div>`;
     driveEl.querySelectorAll("[data-d]").forEach(b => b.addEventListener("click", () => { setDrive(st.p.p.id, Math.max(170, Math.min(280, D + +b.dataset.d))); refresh(); }));
   }
-  function refresh() { renderDrive(); renderTop(); renderCard(); drawPlan(); fx.innerHTML = ""; st.shot = -1; if (st.mode === "overview") renderPins(); }
+  function refresh() { const nm = root.querySelector(".rec-name"); if (nm) nm.textContent = st.p ? st.p.p.n : "Elige una jugadora en el panel"; renderDrive(); renderTop(); renderCard(); drawPlan(); fx.innerHTML = ""; st.shot = -1; if (st.mode === "overview") renderPins(); if (meta.onChange) meta.onChange(); }
   if (whoSel) whoSel.addEventListener("change", () => { stop(); st.p = whoSel.value === "" ? null : PLAYERS[+whoSel.value]; refresh(); });
 
   stage.addEventListener("click", e => {
@@ -537,5 +621,27 @@ window.RecView = function (root, D, meta) {
   size(); apply(overviewCam()); renderTop(); renderCard(); renderPins();
   stage.addEventListener("keydown", e => { if (e.key === "ArrowRight") goHole(st.mode === "hole" ? (st.i + 1) % 18 : 0); if (e.key === "ArrowLeft") goHole(st.mode === "hole" ? (st.i + 17) % 18 : 17); if (e.key === "Escape") overview(); if (e.key === " " && st.mode === "hole") { e.preventDefault(); play(); } });
   let rt = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (!root.isConnected) return; size(); apply(st.mode === "hole" ? holeCam(info[st.i]) : overviewCam()); fx.innerHTML = ""; renderPins(); }, 150); });
-  return { goHole, overview };
+  /* resumen para el panel del entrenador */
+  function summary() {
+    if (!st.p) return null;
+    const M = model(st.p);
+    const holes = info.map((o, k) => {
+      const S = strat(k), C = stratCalm(k);
+      const cl = x => (!x ? "" : x.par3 ? club(Math.round(o.m * (x.fA || 1))) : x.tee.club);
+      const lay = x => (x && x.second && x.second.kind === "layup" ? x.second.L : null);
+      const changes = [];
+      if (C && cl(S) !== cl(C)) changes.push(`${cl(C)} → ${cl(S)}`);
+      if (C && lay(S) !== lay(C)) changes.push(lay(S) ? `dejarla a ${lay(S)} m en vez de ir a green` : "ir a green en vez de dejarla corta");
+      if (C && S.tee && C.tee && Math.abs(S.tee.a - C.tee.a) >= 6) changes.push(`apuntar ${Math.abs(S.tee.a)} m a la ${S.tee.a > 0 ? "derecha" : "izquierda"}`);
+      const strip = x => x.replace(/<[^>]+>/g, "");
+      return { k, par: o.par, m: o.m, si: o.si, exp: S.exp, calm: C ? C.exp : S.exp, club: cl(S), changes, cond: condLine(o, S), prac: pracLine(k), plays: Math.round(o.m * ((S.fT || 1) + (S.fA || 1)) / 2), notes: stratNotes(o, S).map(strip).filter(x => !/^Viento|^el hoyo/.test(x)) };
+    });
+    return { player: st.p.p, M, P: M.P, holes, exp: holes.reduce((a, h) => a + h.exp, 0), calm: holes.reduce((a, h) => a + h.calm, 0), par: parT };
+  }
+  return {
+    goHole, overview, summary,
+    setCtx(c) { CTX = c; VER++; STRAT.clear(); refresh(); },
+    setPractice(p) { PRAC = p || {}; VER++; STRAT.clear(); refresh(); },
+    setPlayer(pid) { stop(); const i = PLAYERS.findIndex(x => x.p.id === pid); st.p = i < 0 ? null : PLAYERS[i]; refresh(); },
+  };
 };
