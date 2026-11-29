@@ -340,3 +340,5 @@ html[data-theme="dark"] .sc2-par.p3{color:#FAC844}html[data-theme="dark"] .sc2-p
 .rec-map .plan .disp{fill:rgba(250,200,68,.16);stroke:#FAC844;stroke-width:1.4;stroke-dasharray:5 4}
 .rec-map .plan .disp.in{fill:rgba(250,200,68,.22);stroke:none}
 @media(max-width:760px){.rec-who{left:10px;right:10px;top:auto;bottom:86px;width:auto}.rec-top{max-width:none}}
+.rec-stage{height:calc(100vh - 290px);max-height:780px;scroll-margin-top:96px}
+.rec-head{margin-top:0}
