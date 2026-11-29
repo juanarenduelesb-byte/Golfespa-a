@@ -73,7 +73,7 @@ def main(cfgp):
     for H in holes:
         if str(H["n"]) in C.get("greens", {}):
             greens[H["n"]] = C["greens"][str(H["n"])]; continue
-        ex, ey = H["line"][-1]; R = int(28 / mpp)
+        ex, ey = H["line"][-1]; R = int(C.get("green_r", 28) / mpp)
         x0, y0, x1, y1 = max(0, int(ex - R)), max(0, int(ey - R)), min(w, int(ex + R)), min(h, int(ey + R))
         L = lab[y0:y1, x0:x1, 0]; S = sd[y0:y1, x0:x1]; T = turf[y0:y1, x0:x1] > 0
         if T.sum() < 50: report.append((H["n"], "sin césped al final de la línea")); continue
@@ -88,7 +88,7 @@ def main(cfgp):
             if not 180 <= a <= 1800: continue
             d = math.hypot(cen[i][0] + x0 - ex, cen[i][1] + y0 - ey) * mpp
             if best is None or d < best[0]: best = (d, i, a)
-        if best is None or best[0] > 18: report.append((H["n"], "green no detectado")); continue
+        if best is None or best[0] > C.get("green_d", 18): report.append((H["n"], "green no detectado")); continue
         cs, _ = cv2.findContours((lb == best[1]).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         c = max(cs, key=cv2.contourArea); hull = cv2.convexHull(c)[:, 0, :]
         greens[H["n"]] = [(float(x + x0), float(y + y0)) for x, y in hull]
@@ -143,6 +143,23 @@ def main(cfgp):
     out = os.path.join(ROOT, ".cache", f'osm_{C["id"]}.xml'); os.makedirs(os.path.dirname(out), exist_ok=True)
     ET.ElementTree(root).write(out, encoding="utf-8")
     for r in report: print("hoyo", *r)
+    # salida colocada sobre la línea de juego a la distancia oficial (cuando la foto no deja ver el tee)
+    if C.get("fit_tees"):
+        for H in holes:
+            P = H["line"]; Lm = sum(math.dist(P[i], P[i + 1]) for i in range(len(P) - 1)) * mpp; d = (H["m"] - Lm) / mpp
+            (ax, ay), (bx, by) = P[0], P[1]; seg = math.dist(P[0], P[1])
+            if d < 0 and -d > seg - 20 / mpp: d = -(seg - 20 / mpp)
+            ux, uy = (ax - bx) / seg, (ay - by) / seg
+            H["line"][0] = [ax + ux * d, ay + uy * d]
+        # reescribir las líneas de juego en el .osm
+        for w in root.iter("way"):
+            tg = {t.get("k"): t.get("v") for t in w.findall("tag")}
+            if tg.get("golf") == "hole":
+                H = next(h for h in holes if str(h["n"]) == tg["ref"]); first = w.find("nd").get("ref")
+                for nd in root.iter("node"):
+                    if nd.get("id") == first:
+                        la, lo = g.ll(*H["line"][0]); nd.set("lat", f"{la:.7f}"); nd.set("lon", f"{lo:.7f}")
+        ET.ElementTree(root).write(out, encoding="utf-8")
     # comprobación contra la tarjeta
     for H in holes:
         P = H["line"]; Lm = sum(math.dist(P[i], P[i + 1]) for i in range(len(P) - 1)) * mpp
