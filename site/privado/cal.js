@@ -234,7 +234,9 @@ window.CalPage = function (C) {
     $app.innerHTML = shell("cal", `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="#/${pool}/cal" style="margin-bottom:14px">← Calendario 2027</a>${tabs(pool, ev, "coach")}</div>
       <section class="rec-wrap"><div class="rec-head"><div><div class="eyebrow">${esc(range(ev.a, ev.b))} 2027 · ${esc(ev.short)} · Entrenador</div><h2>${esc(c.l)}</h2><div class="muted">Elige la jugadora, pon las condiciones del día y su vuelta de práctica: el plan de juego se recalcula al momento.</div></div></div>
       <div class="co-grid">
-        <div class="co-main"><div class="rec-root"><div class="rec-loading">Cargando el recorrido…</div></div></div>
+        <div class="co-main"><div class="rec-root"><div class="rec-loading">Cargando el recorrido…</div></div>
+          <section class="card co-prac"></section>
+          <section class="card co-prac co-extra"></section></div>
         <aside class="co-side">
           <div class="card co-card"><label class="co-lab" for="co-pl">Jugadora</label>
             <select id="co-pl" class="co-sel"><option value="">Elige una jugadora…</option>${players.map(x => `<option value="${esc(x.p.id)}"${x.p.id === S.pid ? " selected" : ""}>${esc(x.p.n)}</option>`).join("")}</select>
@@ -244,7 +246,6 @@ window.CalPage = function (C) {
           <div class="card co-card co-plan" aria-live="polite"></div>
         </aside>
       </div>
-      <section class="card co-prac"></section>
       <section class="co-print" aria-hidden="true"></section></section>`);
     bindShell();
     const $ = q => $app.querySelector(q);
@@ -288,7 +289,17 @@ window.CalPage = function (C) {
     function renderPlan() {
       const el = $(".co-plan"), sm = S.view && S.view.summary();
       if (!sm) { el.innerHTML = `<h3>Plan de juego</h3><p class="muted" style="margin:6px 0 0">Elige una jugadora para ver la mejor forma de jugar el campo con estas condiciones.</p>`; return; }
-      const P = sm.P, M = sm.M, sea = M.season;
+      const P = sm.P, M = sm.M, sea = M.season, nn = x => (Number.isInteger(x) ? x : x.toFixed(1).replace(".", ","));
+      const ins = [];
+      if (P && P.n) {
+        if (P.drive) ins.push(`<b>Drive:</b> ${P.drive} m ${P.drN >= 3 ? `(lo normal en sus ${P.drN} salidas medidas)` : "(drive medio apuntado)"}. El plan usa esta distancia.`);
+        if (P.msN) ins.push(`<b>Greens fallados:</b> ${[["c", "corta"], ["l", "larga"], ["i", "a la izquierda"], ["d", "a la derecha"]].filter(([k]) => P.ms[k]).map(([k, l]) => `${P.ms[k]} ${l}`).join(", ")}.${M.ca !== 1 ? ` Se queda ${M.ca > 1 ? "corta" : "larga"} más veces: el plan le ${M.ca > 1 ? "sube" : "baja"} un poco el palo.` : ""}`);
+        if (P.fpN) { const e = P.prox, d = P.skill; ins.push(`<b>Primer putt:</b> deja la bola a ${fmt(e)} m de media en los greens cogidos. Con putts así lo normal son ${(P.pg - d).toFixed(2).replace(".", ",")} putts y ella hace ${P.pg.toFixed(2).replace(".", ",")}: ${Math.abs(d) < .05 ? "lo normal" : d > 0 ? `<span class="b">pierde ${d.toFixed(2).replace(".", ",")} por green con el putter</span>` : `<span class="g">gana ${Math.abs(d).toFixed(2).replace(".", ",")} por green con el putter</span>`}.`); }
+        if (P.scrN) ins.push(`<b>Up and down:</b> ${nn(P.scrOk)} de ${nn(P.scrN)}${P.sandN ? ` · desde búnker ${P.sandOk} de ${P.sandN}` : ""}.`);
+        if (P.three) ins.push(`<b>Tres putts:</b> ${P.three}.`);
+        if (P.pen) ins.push(`<b>Penalidades:</b> ${P.pen} golpes.`);
+        if (P.windy) ins.push(`<i>${P.windy === 1 ? "Una vuelta fue" : P.windy + " vueltas fueron"} con viento fuerte: cuenta${P.windy === 1 ? "" : "n"} la mitad.</i>`);
+      }
       const ch = sm.holes.filter(h => h.changes.length);
       const watch = sm.holes.slice().sort((a, b) => (b.exp - b.par) - (a.exp - a.par)).slice(0, 3);
       const bad = sm.holes.filter(h => { const r = P && P.last && P.last.holes[h.k]; return r && +r.s >= h.par + 2; });
@@ -300,11 +311,11 @@ window.CalPage = function (C) {
         <div class="co-blk"><h4>Qué cambia por las condiciones</h4>${ch.length ? `<ul class="co-list${ch.length > 5 && !S.allCh ? " cut" : ""}">${ch.map(h => `<li><button data-h="${h.k}"><b>${h.k + 1}</b><span>${esc(h.changes.join(" · "))}${h.plays !== h.m ? ` <i>(juega como ${h.plays} m)</i>` : ""}</span></button></li>`).join("")}</ul>${ch.length > 5 ? `<button class="co-more" data-more>${S.allCh ? "Ver menos" : `Ver los ${ch.length} hoyos`}</button>` : ""}` : `<p class="muted">Ningún hoyo cambia de palo ni de plan.</p>`}</div>
         <div class="co-blk"><h4>Hoyos a vigilar</h4><ul class="co-list">${watch.map(h => `<li><button data-h="${h.k}"><b>${h.k + 1}</b><span>Par ${h.par} · ${h.m} m · previsto ${fmt(h.exp)} (${sg(h.exp - h.par)})</span></button></li>`).join("")}${bad.filter(h => !watch.includes(h)).map(h => `<li><button data-h="${h.k}"><b>${h.k + 1}</b><span>En la práctica hizo ${P.last.holes[h.k].s} (par ${h.par})</span></button></li>`).join("")}</ul></div>
         <div class="co-blk"><h4>Práctica frente a temporada</h4>${P && P.n ? `<table class="co-tab"><thead><tr><th></th><th>Práctica</th><th>Temporada</th><th>Usado</th></tr></thead><tbody>
-            <tr><td>Calles</td><td>${P.fwN ? `${P.fw}/${P.fwN}` : "—"}</td><td>${pc(sea.fir)}</td><td>${pc(M.fir)}</td></tr>
-            <tr><td>Greens</td><td>${P.gN ? `${P.g}/${P.gN}` : "—"}</td><td>${pc(sea.gir)}</td><td>${pc(M.gir)}</td></tr>
+            <tr><td>Calles</td><td>${P.fwN ? `${nn(P.fw)}/${nn(P.fwN)}` : "—"}</td><td>${pc(sea.fir)}</td><td>${pc(M.fir)}</td></tr>
+            <tr><td>Greens</td><td>${P.gN ? `${nn(P.g)}/${nn(P.gN)}` : "—"}</td><td>${pc(sea.gir)}</td><td>${pc(M.gir)}</td></tr>
             <tr><td>Putts/green</td><td>${P.pg ? P.pg.toFixed(2).replace(".", ",") : "—"}</td><td>${sea.pg.toFixed(2).replace(".", ",")}</td><td>${M.pg.toFixed(2).replace(".", ",")}</td></tr>
-            <tr><td>Scrambling</td><td>${P.scrN ? `${P.scrOk}/${P.scrN}` : "—"}</td><td>${pc(sea.scr)}</td><td>${pc(M.scr)}</td></tr>
-            <tr><td>Resultado</td><td>${P.n ? `${P.score} en ${P.n} hoyos (${P.score - P.par >= 0 ? "+" : ""}${P.score - P.par})` : "—"}</td><td></td><td></td></tr></tbody></table>${side ? `<p class="co-note">Tendencia: ${side}. El plan ya apunta hacia el otro lado.</p>` : ""}` : `<p class="muted">Sin vuelta de práctica: el plan usa solo sus Excel de la temporada. Apúntala abajo.</p>`}</div>
+            <tr><td>Scrambling</td><td>${P.scrN ? `${nn(P.scrOk)}/${nn(P.scrN)}` : "—"}</td><td>${pc(sea.scr)}</td><td>${pc(M.scr)}</td></tr>
+            <tr><td>Resultado</td><td>${P.n ? `${P.score} en ${P.n} hoyos (${P.score - P.par >= 0 ? "+" : ""}${P.score - P.par})` : "—"}</td><td></td><td></td></tr></tbody></table>${side ? `<p class="co-note">Tendencia: ${side}. El plan ya apunta hacia el otro lado.</p>` : ""}${ins.length ? `<ul class="co-ins">${ins.map(x => `<li>${x}</li>`).join("")}</ul>` : ""}` : `<p class="muted">Sin vuelta de práctica: el plan usa solo sus Excel de la temporada. Apúntala abajo.</p>`}</div>
         <button class="btn sm" data-print>Imprimir el plan</button>`;
       el.querySelectorAll("[data-h]").forEach(b => b.addEventListener("click", () => { S.view.goHole(+b.dataset.h); $(".rec-root").scrollIntoView({ behavior: "smooth", block: "start" }); }));
       el.querySelector("[data-print]").addEventListener("click", printPlan);
@@ -318,53 +329,81 @@ window.CalPage = function (C) {
       document.documentElement.classList.add("co-printing");
       setTimeout(() => { print(); document.documentElement.classList.remove("co-printing"); }, 50);
     }
-    /* --- vuelta de práctica: el diseño de «Tu tarjeta» --- */
+    /* --- vuelta de práctica: resultados (diseño de «Tu tarjeta») y datos golpe a golpe del entrenador --- */
+    const MISS = ["", "c", "l", "i", "d"], MISSL = { "": "—", c: "Corto", l: "Largo", i: "Izq.", d: "Dcha." };
     function renderPrac() {
-      const el = $(".co-prac");
-      if (!S.pid) { el.innerHTML = `<h3>Vuelta de práctica</h3><p class="muted" style="margin:6px 0 0">Elige una jugadora para apuntar su vuelta de práctica.</p>`; return; }
+      const el = $(".co-prac:not(.co-extra)"), ex = $(".co-extra");
+      if (!S.pid) { el.innerHTML = `<h3>Vuelta de práctica</h3><p class="muted" style="margin:6px 0 0">Elige una jugadora en el panel para apuntar su vuelta de práctica.</p>`; ex.hidden = true; return; }
       const pl = players.find(x => x.p.id === S.pid), R = rounds(S.pid);
       if (S.round >= R.length) S.round = Math.max(0, R.length - 1);
       const r = R[S.round];
-      const head = `<div class="sc2-head"><div><h3>Vuelta de práctica · ${esc(pl.p.n)}</h3><div class="muted">Apunta lo que hizo hoyo a hoyo. Toca «Calle» y «Green» para cambiar el valor.</div></div>
-        <div class="seg co-rounds" aria-label="Vueltas de práctica">${R.map((x, k) => `<button data-rd="${k}" aria-pressed="${k === S.round}">Vuelta ${k + 1}</button>`).join("")}<button data-add>+ Vuelta</button></div></div>`;
-      if (!r) { el.innerHTML = head + `<p class="muted">Todavía no hay vueltas de práctica de ${esc(pl.p.n)} en este torneo.</p>`; bindRounds(); return; }
-      const half = (a, b, lab) => {
-        const idx = Array.from({ length: b - a }, (_, i) => a + i);
-        const cells = (fn, cls = "") => idx.map(i => `<div class="sc2-c ${cls}">${fn(i)}</div>`).join("");
-        const tot = f => idx.reduce((s, i) => s + (+((r.holes[i] || {})[f]) || 0), 0);
-        const fw = i => { const v = (r.holes[i] || {}).f || ""; return c.pars[i] === 3 ? `<span class="co-na">·</span>` : `<button class="co-t f-${v || "x"}" data-cy="f" data-i="${i}" aria-label="Calle hoyo ${i + 1}">${{ "": "—", c: "✓", l: "←", r: "→" }[v]}</button>`; };
-        const gr = i => { const v = (r.holes[i] || {}).g; return `<button class="co-t g-${v === 1 ? "y" : v === 0 ? "n" : "x"}" data-cy="g" data-i="${i}" aria-label="Green en regulación hoyo ${i + 1}">${v === 1 ? "✓" : v === 0 ? "✗" : "—"}</button>`; };
-        const cl = i => { const v = (r.holes[i] || {}).c || ""; return c.pars[i] === 3 ? `<span class="co-na">·</span>` : `<select class="co-club" data-cl="${i}" aria-label="Palo de salida hoyo ${i + 1}">${CLUBS.map(x => `<option value="${x}"${x === v ? " selected" : ""}>${CLUBS_S[x]}</option>`).join("")}</select>`; };
-        const num = (f, i, max, cls) => `<input class="${cls}" type="number" inputmode="numeric" min="0" max="${max}" data-n="${f}" data-i="${i}" value="${(r.holes[i] || {})[f] || ""}" aria-label="${f === "s" ? "Golpes" : f === "p" ? "Putts" : "Penalidad"} hoyo ${i + 1}">`;
-        const sc = i => { const h = r.holes[i] || {}, d = +h.s - c.pars[i]; return !+h.s ? "" : d <= -2 ? "eg" : d === -1 ? "bd" : d === 0 ? "" : d === 1 ? "bg" : "db"; };
-        return `<div class="sc2-g mc-g">
-          <div class="sc2-l">Hoyo</div>${cells(i => i + 1, "sc2-h")}<div class="sc2-c sc2-tot sc2-h">${lab}</div>
-          <div class="sc2-l">Par</div>${cells(i => `<span class="sc2-par p${c.pars[i]}">${c.pars[i]}</span>`)}<div class="sc2-c sc2-tot"><b>${idx.reduce((x, i) => x + c.pars[i], 0)}</b></div>
-          <div class="sc2-l mc-strong">Golpes</div>${idx.map(i => `<div class="sc2-c mc-row">${num("s", i, 15, "mc-in " + sc(i))}</div>`).join("")}<div class="sc2-c sc2-tot mc-big">${tot("s") || "–"}</div>
-          <div class="sc2-l">Putts</div>${idx.map(i => `<div class="sc2-c mc-row2">${num("p", i, 9, "mc-pt")}</div>`).join("")}<div class="sc2-c sc2-tot">${tot("p") || "–"}</div>
-          <div class="sc2-l">Calle</div>${cells(fw, "mc-row2")}<div class="sc2-c sc2-tot"></div>
-          <div class="sc2-l">Green</div>${cells(gr, "mc-row2")}<div class="sc2-c sc2-tot"></div>
-          <div class="sc2-l">Salida</div>${cells(cl, "mc-row2")}<div class="sc2-c sc2-tot"></div>
-          <div class="sc2-l">Penal.</div>${idx.map(i => `<div class="sc2-c mc-row2">${num("pen", i, 4, "mc-pt")}</div>`).join("")}<div class="sc2-c sc2-tot">${tot("pen") || "–"}</div>
-        </div>`;
-      };
-      el.innerHTML = head + `<div class="co-meta">
+      const head = `<div class="sc2-head"><div><h3>Vuelta de práctica · ${esc(pl.p.n)}</h3><div class="muted">${R.length ? "Resultados hoyo a hoyo. Toca «Calle» y «Green» para cambiar el valor." : "Añade una vuelta para empezar."}</div></div>
+        <div class="seg co-rounds" aria-label="Vueltas de práctica">${R.map((x, k) => `<button data-rd="${k}" aria-pressed="${k === S.round}">Vuelta ${k + 1}${x.date ? ` · ${esc(x.date.slice(8, 10))}/${esc(x.date.slice(5, 7))}` : ""}</button>`).join("")}${R.length < 6 ? `<button data-add>+ Vuelta</button>` : ""}</div></div>`;
+      if (!r) { el.innerHTML = head + `<p class="muted" style="margin:0">Todavía no hay vueltas de práctica de ${esc(pl.p.n)} en este torneo. Si juega dos o más, añade una por cada vuelta.</p>`; ex.hidden = true; bindRounds(); return; }
+      ex.hidden = false;
+      const H = i => (r.holes[i] = r.holes[i] || {});
+      const v = (i, f) => (r.holes[i] || {})[f];
+      const num = (f, i, max, cls, lab) => `<input class="${cls}" type="number" inputmode="numeric" min="0" max="${max}" data-n="${f}" data-i="${i}" value="${v(i, f) || ""}" aria-label="${lab} hoyo ${i + 1}">`;
+      const scc = i => { const d = +v(i, "s") - c.pars[i]; return !+v(i, "s") ? "" : d <= -2 ? "eg" : d === -1 ? "bd" : d === 0 ? "" : d === 1 ? "bg" : "db"; };
+      const p3 = i => c.pars[i] === 3, na = `<span class="co-na">·</span>`;
+      const grid = (rows, lab) => [[0, 9, "Ida"], [9, 18, "Vuelta"]].map(([a, b, L]) => {
+        const idx = Array.from({ length: b - a }, (_, k) => a + k);
+        return `<div class="sc2-g mc-g"><div class="sc2-l">Hoyo</div>${idx.map(i => `<div class="sc2-c sc2-h">${i + 1}</div>`).join("")}<div class="sc2-c sc2-tot sc2-h">${L}</div>
+          <div class="sc2-l">Par</div>${idx.map(i => `<div class="sc2-c"><span class="sc2-par p${c.pars[i]}">${c.pars[i]}</span></div>`).join("")}<div class="sc2-c sc2-tot"><b>${idx.reduce((x, i) => x + c.pars[i], 0)}</b></div>
+          ${rows.map(([name, cell, tot, cls]) => `<div class="sc2-l${cls ? " mc-strong" : ""}">${name}</div>${idx.map(i => `<div class="sc2-c ${cls || "mc-row2"}">${cell(i)}</div>`).join("")}<div class="sc2-c sc2-tot${cls ? " mc-big" : ""}" data-tot="${tot || ""}">${tot ? (idx.reduce((x, i) => x + (+v(i, tot) || 0), 0) || "–") : ""}</div>`).join("")}</div>`;
+      }).join("");
+      const cyc = (f, i, txt, cls, lab) => `<button class="co-t ${cls}" data-cy="${f}" data-i="${i}" aria-label="${lab} hoyo ${i + 1}">${txt}</button>`;
+      const fw = i => { if (p3(i)) return na; const x = v(i, "f") || ""; return cyc("f", i, { "": "—", c: "✓", l: "←", r: "→" }[x], "f-" + (x || "x"), "Calle"); };
+      const gr = i => { const x = v(i, "g"); return cyc("g", i, x === 1 ? "✓" : x === 0 ? "✗" : "—", "g-" + (x === 1 ? "y" : x === 0 ? "n" : "x"), "Green en regulación"); };
+      const ms = i => { if (v(i, "g") === 1) return `<span class="co-na">✓</span>`; const x = v(i, "m") || ""; return cyc("m", i, MISSL[x], "m-" + (x || "x") + " co-wide", "Dónde falló el green"); };
+      const ud = i => { if (v(i, "g") !== 0) return na; const x = v(i, "u"); return cyc("u", i, x === 1 ? "✓" : x === 0 ? "✗" : "—", "g-" + (x === 1 ? "y" : x === 0 ? "n" : "x"), "Up and down"); };
+      const bk = i => { const x = v(i, "b"); return cyc("b", i, x ? "Sí" : "—", x ? "b-y" : "", "Jugó desde búnker de green"); };
+      const cl = (f, i) => `<select class="co-club" data-cl="${f}" data-i="${i}" aria-label="${f === "c" ? "Palo de salida" : "Palo del approach"} hoyo ${i + 1}">${CLUBS.map(x => `<option value="${x}"${x === (v(i, f) || "") ? " selected" : ""}>${CLUBS_S[x]}</option>`).join("")}</select>`;
+      el.innerHTML = head + `<div class="sc2-wrap">${grid([
+          ["Golpes", i => num("s", i, 15, "mc-in " + scc(i), "Golpes"), "s", "mc-row"],
+          ["Putts", i => num("p", i, 9, "mc-pt", "Putts"), "p"],
+          ["Calle", fw], ["Green", gr],
+          ["Penal.", i => num("pen", i, 4, "mc-pt", "Penalidad"), "pen"]])}</div>
+        <div class="sc2-foot"><span class="sc2-key"><i class="co-k">←</i>calle fallada a la izquierda</span><span class="sc2-key"><i class="co-k">→</i>a la derecha</span><span class="muted">Se guarda en el servidor y lo ven todos los entrenadores. <span class="co-status"></span></span><button class="btn sm" data-del>Borrar esta vuelta</button></div>`;
+      const tees = c.tees.map(t => t.n);
+      ex.innerHTML = `<div class="sc2-head"><div><h3>Datos del entrenador · vuelta ${S.round + 1}</h3><div class="muted">Opcional, pero cuantos más pongas, más fino sale el plan. Se puede rellenar solo lo que se haya apuntado.</div></div></div>
+        <div class="co-meta">
           <label>Fecha <input type="date" data-m="date" value="${esc(r.date || "")}"></label>
-          <label>Drive medio <input type="number" inputmode="numeric" min="150" max="300" data-m="drive" value="${r.drive || ""}" placeholder="m"> <small>si lo pones, manda sobre el de sus Excel</small></label>
+          <label>Barras <select data-m="tee" class="co-msel"><option value="">—</option>${tees.map(t => `<option value="${esc(t)}"${t === r.tee ? " selected" : ""}>${esc(teeName(t))}</option>`).join("")}</select></label>
+          <label>Viento ese día <span class="seg co-seg co-mseg" data-mw>${[["", "—"], ["sin", "Sin"], ["flojo", "Flojo"], ["fuerte", "Fuerte"]].map(([k, l]) => `<button data-v="${k}" aria-pressed="${(r.wind || "") === k}">${l}</button>`).join("")}</span></label>
+          <label>Drive medio <input type="number" inputmode="numeric" min="150" max="300" data-m="drive" value="${r.drive || ""}" placeholder="m"></label>
           <label class="co-notes">Notas <input type="text" maxlength="300" data-m="notes" value="${esc(r.notes || "")}" placeholder="Ej.: greens más lentos de lo esperado"></label>
         </div>
-        <div class="sc2-wrap">${half(0, 9, "Ida")}${half(9, 18, "Vuelta")}</div>
-        <div class="sc2-foot"><span class="sc2-key"><i class="co-k">←</i>calle fallada a la izquierda</span><span class="sc2-key"><i class="co-k">→</i>a la derecha</span><span class="muted">Se guarda en el servidor y lo ven todos los entrenadores. <span class="co-status"></span></span><button class="btn sm" data-del>Borrar esta vuelta</button></div>`;
+        <div class="sc2-wrap">${grid([
+          ["Drive (m)", i => (p3(i) ? na : num("dr", i, 320, "mc-pt co-num", "Distancia del drive"))],
+          ["Salida", i => (p3(i) ? na : cl("c", i))],
+          ["Approach (m)", i => num("ad", i, 300, "mc-pt co-num", "Distancia del golpe a green")],
+          ["Palo approach", i => cl("ac", i)],
+          ["Fallo green", ms],
+          ["1.er putt (m)", i => num("fp", i, 60, "mc-pt co-num", "Distancia del primer putt")],
+          ["Up & down", ud],
+          ["Búnker green", bk]])}</div>
+        <ul class="co-help"><li><b>Drive</b> y <b>Approach</b>: metros del golpe de salida y distancia desde la que pegó al green. Si pones drives, mandan sobre el «drive medio».</li><li><b>Fallo green</b>: si no cogió green, dónde se quedó (corto, largo, izquierda, derecha). Sirve para saber si debe coger un palo más.</li><li><b>1.er putt</b>: a cuántos metros dejó la bola en el green. Separa lo que es approach de lo que es putt.</li><li>Una vuelta con <b>viento fuerte</b> cuenta la mitad en el cálculo.</li></ul>`;
       const put = () => { save(`${ev.id}|r|${S.pid}`, S.prac[S.pid]); if (S.view) S.view.setPractice(pracMap()); };
-      const H = i => (r.holes[i] = r.holes[i] || {});
-      el.querySelectorAll("[data-n]").forEach(inp => inp.addEventListener("change", () => { const v = inp.value === "" ? "" : Math.max(0, Math.min(+inp.max, Math.round(+inp.value))); H(+inp.dataset.i)[inp.dataset.n] = v; if (inp.dataset.n === "s") { const d = +v - c.pars[+inp.dataset.i]; inp.className = "mc-in " + (!+v ? "" : d <= -2 ? "eg" : d === -1 ? "bd" : d === 0 ? "" : d === 1 ? "bg" : "db"); } put(); renderTotals(); }));
-      el.querySelectorAll("[data-cy]").forEach(b => b.addEventListener("click", () => { const h = H(+b.dataset.i); if (b.dataset.cy === "f") { const seq = ["", "c", "l", "r"]; h.f = seq[(seq.indexOf(h.f || "") + 1) % 4]; } else { h.g = h.g === 1 ? 0 : h.g === 0 ? null : 1; } put(); renderPrac(); }));
-      el.querySelectorAll("[data-cl]").forEach(sl => sl.addEventListener("change", () => { H(+sl.dataset.cl).c = sl.value; put(); }));
-      el.querySelectorAll("[data-m]").forEach(inp => inp.addEventListener("change", () => { r[inp.dataset.m] = inp.dataset.m === "drive" ? (inp.value ? Math.max(150, Math.min(300, +inp.value)) : "") : inp.value; put(); }));
+      [el, ex].forEach(box => {
+        box.querySelectorAll("[data-n]").forEach(inp => inp.addEventListener("change", () => { const val = inp.value === "" ? "" : Math.max(0, Math.min(+inp.max, Math.round(+inp.value))); inp.value = val; H(+inp.dataset.i)[inp.dataset.n] = val; if (inp.dataset.n === "s") inp.className = "mc-in " + scc(+inp.dataset.i); put(); totals(); }));
+        box.querySelectorAll("[data-cy]").forEach(b => b.addEventListener("click", () => {
+          const h = H(+b.dataset.i), f = b.dataset.cy;
+          if (f === "f") { const sq = ["", "c", "l", "r"]; h.f = sq[(sq.indexOf(h.f || "") + 1) % 4]; }
+          else if (f === "m") h.m = MISS[(MISS.indexOf(h.m || "") + 1) % MISS.length];
+          else if (f === "b") h.b = h.b ? 0 : 1;
+          else h[f] = h[f] === 1 ? 0 : h[f] === 0 ? null : 1;
+          if (f === "g" && h.g === 1) { h.m = ""; h.u = null; }
+          put(); renderPrac();
+        }));
+        box.querySelectorAll("[data-cl]").forEach(sl => sl.addEventListener("change", () => { H(+sl.dataset.i)[sl.dataset.cl] = sl.value; put(); }));
+        box.querySelectorAll("[data-m]").forEach(inp => inp.addEventListener("change", () => { r[inp.dataset.m] = inp.dataset.m === "drive" ? (inp.value ? Math.max(150, Math.min(300, +inp.value)) : "") : inp.value; put(); }));
+      });
+      ex.querySelectorAll("[data-mw] button").forEach(b => b.addEventListener("click", () => { r.wind = b.dataset.v; put(); renderPrac(); }));
       el.querySelector("[data-del]").addEventListener("click", () => { if (!confirm(`¿Borrar la vuelta ${S.round + 1} de ${pl.p.n}?`)) return; R.splice(S.round, 1); S.round = Math.max(0, S.round - 1); put(); renderPrac(); });
       bindRounds(); status();
-      function renderTotals() { /* totales de ida y vuelta sin redibujar (no se pierde el foco) */
-        el.querySelectorAll(".sc2-g").forEach((g, gi) => { const idx = Array.from({ length: 9 }, (_, i) => gi * 9 + i); const t = f => idx.reduce((s, i) => s + (+((r.holes[i] || {})[f]) || 0), 0); const tots = g.querySelectorAll(".sc2-tot"); tots[2].textContent = t("s") || "–"; tots[3].textContent = t("p") || "–"; tots[7].textContent = t("pen") || "–"; });
+      function totals() { // sin redibujar, para no perder el foco al apuntar
+        $app.querySelectorAll("[data-tot]").forEach(t => { const f = t.dataset.tot; if (!f) return; const g = t.closest(".sc2-g"), first = [...g.parentNode.children].indexOf(g) * 9; let sum = 0; for (let i = first; i < first + 9; i++) sum += +v(i, f) || 0; t.textContent = sum || "–"; });
       }
     }
     function bindRounds() {

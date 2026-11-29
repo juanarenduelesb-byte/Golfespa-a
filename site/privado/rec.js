@@ -67,20 +67,40 @@ window.RecView = function (root, D, meta) {
   const Phi = x => { const t = 1 / (1 + .2316419 * Math.abs(x)), d = .3989423 * Math.exp(-x * x / 2), p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
   const PhiInv = p => { let lo = -5, hi = 5; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (Phi(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; };
   const LIE = { tee: .25, fairway: 0, rough: -1.0, bunker: -1.7, trees: -2.2 };
+  // putts esperados según la distancia del primer putt (referencia profesional, en metros)
+  const PUTT = [[.5, 1], [1, 1.03], [1.8, 1.34], [3, 1.61], [6, 1.87], [9, 1.98], [12, 2.06], [18, 2.2], [30, 2.4]];
+  const puttExp = d => { if (d <= PUTT[0][0]) return 1; for (let i = 1; i < PUTT.length; i++) if (d <= PUTT[i][0]) { const [a, x] = PUTT[i - 1], [b, y] = PUTT[i]; return x + (y - x) * (d - a) / (b - a); } return 2.4; };
   function pracStats(pid) {
     const R = (PRAC[pid] || []).filter(r => r && r.holes);
-    const o = { rounds: R.length, n: 0, score: 0, par: 0, fwN: 0, fw: 0, L: 0, R: 0, gN: 0, g: 0, pgN: 0, pt: 0, scrN: 0, scrOk: 0, pen: 0, last: null, drive: null };
-    const dr = [];
+    const o = { rounds: R.length, n: 0, score: 0, par: 0, fwN: 0, fw: 0, L: 0, R: 0, gN: 0, g: 0, pgN: 0, pt: 0, scrN: 0, scrOk: 0, sandN: 0, sandOk: 0, pen: 0, three: 0,
+      ms: { c: 0, l: 0, i: 0, d: 0 }, msN: 0, fpN: 0, fp: 0, skill: 0, last: null, drive: null, drN: 0, windy: 0 };
+    const dr = [], rd = [];
     R.forEach(r => {
+      const w = r.wind === "fuerte" ? .5 : 1; if (r.wind === "fuerte") o.windy++;
       r.holes.forEach((h, k) => {
-        if (!h || !+h.s) return; const par = meta.pars[k]; o.n++; o.score += +h.s; o.par += par; o.pen += +h.pen || 0;
-        if (par > 3 && h.f) { o.fwN++; if (h.f === "c") o.fw++; else if (h.f === "l") o.L++; else if (h.f === "r") o.R++; }
-        if (h.g === 1 || h.g === 0) { o.gN++; if (h.g) { o.g++; if (+h.p) { o.pgN++; o.pt += +h.p; } } else { o.scrN++; if (+h.s <= par) o.scrOk++; } }
+        if (!h) return; const par = meta.pars[k];
+        if (par > 3 && +h.dr >= 100) dr.push(+h.dr);
+        if (!+h.s) return; o.n++; o.score += +h.s; o.par += par; o.pen += +h.pen || 0; if (+h.p >= 3) o.three++;
+        if (par > 3 && h.f) { o.fwN += w; if (h.f === "c") o.fw += w; else if (h.f === "l") o.L += w; else if (h.f === "r") o.R += w; }
+        if (h.g === 1 || h.g === 0) {
+          o.gN += w;
+          if (h.g) { o.g += w; if (+h.p) { o.pgN += w; o.pt += w * +h.p; } if (+h.fp && +h.p) { o.fpN++; o.fp += +h.fp; o.skill += +h.p - puttExp(+h.fp); } }
+          else {
+            const saved = h.u === 1 || h.u === 0 ? h.u === 1 : +h.s <= par;
+            o.scrN += w; if (saved) o.scrOk += w;
+            if (h.b) { o.sandN++; if (saved) o.sandOk++; }
+            if (h.m && o.ms[h.m] != null) { o.ms[h.m]++; o.msN++; }
+          }
+        }
       });
-      if (+r.drive) dr.push(+r.drive);
+      if (+r.drive) rd.push(+r.drive);
     });
+    const med = a => { const x = a.slice().sort((p, q) => p - q); return x[Math.floor(x.length / 2)]; };
     o.fir = o.fwN ? o.fw / o.fwN : null; o.gir = o.gN ? o.g / o.gN : null; o.pg = o.pgN ? o.pt / o.pgN : null; o.scr = o.scrN ? o.scrOk / o.scrN : null;
-    o.drive = dr.length ? Math.round(dr.reduce((a, b) => a + b, 0) / dr.length) : null;
+    o.sand = o.sandN >= 2 ? o.sandOk / o.sandN : null;
+    o.drN = dr.length; o.drive = dr.length >= 3 ? Math.round(med(dr)) : rd.length ? Math.round(rd.reduce((a, b) => a + b, 0) / rd.length) : null;
+    o.prox = o.fpN ? o.fp / o.fpN : null; o.skill = o.fpN ? o.skill / o.fpN : null; // putts por green respecto a lo esperado
+    o.ab = o.ms.c + o.ms.l >= 3 ? (o.ms.c - o.ms.l) / (o.ms.c + o.ms.l) : 0; // > 0 = se queda corta
     o.last = R.length ? R[R.length - 1] : null;
     return o;
   }
@@ -114,11 +134,12 @@ window.RecView = function (root, D, meta) {
     let lo = -3, hi = 3;
     for (let it = 0; it < 40; it++) { const k = (lo + hi) / 2; let a = 0, n = 0; for (let r = 90; r <= 190; r += 10) { a += fir2 * base(r, k, "fairway") + (1 - fir2) * base(r, k, "rough"); n++; } if (a / n < gir2) lo = k; else hi = k; }
     const k = (lo + hi) / 2;
-    return { D, sd, fir: fir2, gir: gir2, scr: scr2, pg: pg2, bias, P, season: { fir, gir, scr, pg }, pgir: (r, lie) => base(Math.max(25, r), k, lie), miss: { fir: m.fir == null, gir: m.gir == null, scr: m.scr == null } };
+    const ca = P && Math.abs(P.ab) > .2 ? 1 + .04 * P.ab : 1, sand = P && P.sand != null ? P.sand : null;
+    return { D, sd, fir: fir2, gir: gir2, scr: scr2, pg: pg2, bias, P, ca, sand, season: { fir, gir, scr, pg }, pgir: (r, lie) => base(Math.max(25, r), k, lie), miss: { fir: m.fir == null, gir: m.gir == null, scr: m.scr == null } };
   }
   function strategy(o, M) {
     const scaleW = o.len / o.m, pin = o.pin, gb = (o.notes.find(n => /junto al green/.test(n)) || "0").match(/\d+/);
-    const fb = Math.min(.5, .12 * (gb ? +gb[0] : 0)), scrE = M.scr * (1 - .25 * fb);
+    const fb = Math.min(.5, .12 * (gb ? +gb[0] : 0)), scrE = M.sand != null ? M.scr * (1 - fb) + Math.min(M.scr, M.sand) * fb : M.scr * (1 - .25 * fb);
     const fail = 3.05, ok = 2;
     const memo = new Map();
     const wT = windOn(o.bT), wA = windOn(o.bA), fT = plays(wT.hw), fA = plays(wA.hw), roll = rollOf(), gust = CTX && CTX.gust ? 1.4 : 1;
@@ -150,7 +171,7 @@ window.RecView = function (root, D, meta) {
     const E = (r, lie) => from(r, lie).e;
     if (o.par === 3) {
       const f = from(o.m, "tee");
-      return { exp: f.e, tee: null, second: f.how, alts: [], par3: true, fT, fA, wT, wA };
+      return { exp: f.e, tee: null, second: f.how, alts: [], par3: true, fT, fA, wT, wA, ca: M.ca };
     }
     // salida: cada palo y cada punto de apuntado
     const clubs = [["Driver", M.D], ["Madera 3", M.D - 18], ["Híbrido", M.D - 38], ["Hierro 5", M.D - 55]];
@@ -181,7 +202,7 @@ window.RecView = function (root, D, meta) {
     opts.sort((a, b) => a.sc - b.sc);
     const t = opts[0], land = [t.c[0] + t.nrm[0] * t.mu * scaleW, t.c[1] + t.nrm[1] * t.mu * scaleW];
     const r2 = dist(land, pin) / scaleW, nxt = from(r2, "fairway");
-    return { exp: t.e, tee: t, land, second: nxt.how, alts: opts.slice(1, 3), r2, fT, fA, wT, wA };
+    return { exp: t.e, tee: t, land, second: nxt.how, alts: opts.slice(1, 3), r2, fT, fA, wT, wA, ca: M.ca };
   }
   const STRAT = new Map();
   function strat(k) { const pl = st.p; if (!pl) return null; const key = k + "|" + pl.p.id + "|" + driveOf(pl.p.id) + "|" + VER; if (!STRAT.has(key)) STRAT.set(key, strategy(info[k], model(pl))); return STRAT.get(key); }
@@ -193,8 +214,8 @@ window.RecView = function (root, D, meta) {
     const out = [];
     if (CTX) { const c = condLine(o, S); if (c) out.push(`<span class="cond">${c}</span>`); }
     if (S.par3) {
-      const h = S.second, pl = Math.round(o.m * (S.fA || 1)), cw = S.wA ? S.wA.cw : 0, aim = Math.round(.3 * cw * o.m / 100);
-      out.push(`<b>Salida:</b> ${club(pl)} a ${o.m} m${pl !== o.m ? ` (juega como ${pl} m)` : ""}${Math.abs(aim) >= 3 ? `, apuntando ${Math.abs(aim)} m a la ${aim > 0 ? "derecha" : "izquierda"} de la bandera` : " al centro del green"} · ${pc(h.p)} de greens`);
+      const h = S.second, pl = Math.round(o.m * (S.fA || 1)), plc = Math.round(pl * (S.ca || 1)), cw = S.wA ? S.wA.cw : 0, aim = Math.round(.3 * cw * o.m / 100);
+      out.push(`<b>Salida:</b> ${club(plc)} a ${o.m} m${pl !== o.m ? ` (juega como ${pl} m)` : ""}${Math.abs(aim) >= 3 ? `, apuntando ${Math.abs(aim)} m a la ${aim > 0 ? "derecha" : "izquierda"} de la bandera` : " al centro del green"} · ${pc(h.p)} de greens`);
       return out;
     }
     const t = S.tee, side = t.a > 2 ? `apuntando ${t.a} m a la derecha del centro` : t.a < -2 ? `apuntando ${-t.a} m a la izquierda del centro` : "al centro de la calle";
@@ -203,9 +224,10 @@ window.RecView = function (root, D, meta) {
     const risk = ["bunker", "water", "trees"].filter(k => (t.cats[k] || 0) > .04).map(k => `${pc(t.cats[k])} ${k === "bunker" ? "búnker" : k === "water" ? "agua" : "árboles"}`);
     if (risk.length) out.push(`<span class="warn">Riesgo con ese golpe: ${risk.join(" · ")}</span>`);
     const h = S.second;
-    const fa = S.fA || 1;
+    const fa = (S.fA || 1) * (S.ca || 1);
     if (h && h.kind === "layup") out.push(`<b>Segundo:</b> dejarla a ${h.L} m (${club(h.adv * fa)}) y entrar con ${club(h.L * fa)}`);
     else if (h) out.push(`<b>Segundo:</b> ${club(h.r * fa)} desde ${Math.round(h.r)} m${Math.abs(fa - 1) > .03 ? ` (juega como ${Math.round(h.r * fa)} m)` : ""} · ${pc(h.p)} de greens`);
+    if (S.ca && S.ca !== 1) out.push(`<span class="alt">En la práctica se queda ${S.ca > 1 ? "corta" : "larga"} al fallar greens: el palo ya va ${S.ca > 1 ? "un poco más largo" : "un poco más corto"}</span>`);
     if (S.alts[0]) out.push(S.alts[0].e - S.exp < .01 ? `<span class="alt">Con ${S.alts[0].club.toLowerCase()} daría lo mismo</span>` : `<span class="alt">Con ${S.alts[0].club.toLowerCase()}: ${f2(S.alts[0].e)} (${f2(S.alts[0].e - S.exp)} golpes más)</span>`);
     return out;
   }
@@ -234,6 +256,10 @@ window.RecView = function (root, D, meta) {
     if (h.c) bits.push(h.c);
     if (h.g === 1 || h.g === 0) bits.push(h.g ? "green en regulación" : "sin green");
     if (+h.p) bits.push(`${h.p} putts`);
+    if (+h.dr && par > 3) bits.push(`drive de ${h.dr} m`);
+    if (h.g === 0 && h.m) bits.push({ c: "se quedó corta", l: "se pasó", i: "falló a la izquierda", d: "falló a la derecha" }[h.m] + (+h.ad ? ` desde ${h.ad} m` : ""));
+    if (h.g === 0 && (h.u === 1 || h.u === 0)) bits.push(h.u ? "hizo up and down" : "no hizo up and down");
+    if (+h.fp) bits.push(`primer putt a ${h.fp} m`);
     if (+h.pen) bits.push(`${h.pen} de penalidad`);
     return `En la práctica: ${bits.join(" · ")}`;
   }
@@ -268,7 +294,7 @@ window.RecView = function (root, D, meta) {
     let at = o.tee;
     if (!S.par3) { out.push({ a: at, b: S.land, d: S.tee.d, club: S.tee.club, kind: "full" }); at = S.land; }
     let h = S.second;
-    const fa = S.fA || 1;
+    const fa = (S.fA || 1) * (S.ca || 1);
     if (h && h.kind === "layup") { const b = along(o.L, (o.m - h.L) * o.len / o.m); out.push({ a: at, b, d: Math.round(h.adv), club: club(h.adv * fa), kind: "full" }); at = b; h = { kind: "green", r: h.L }; }
     const r = h ? h.r : o.m; const g = near(r > 120 ? 8 : 5, 3);
     out.push({ a: at, b: g, d: Math.round(r), club: club(r * fa), kind: "full" });
@@ -627,7 +653,7 @@ window.RecView = function (root, D, meta) {
     const M = model(st.p);
     const holes = info.map((o, k) => {
       const S = strat(k), C = stratCalm(k);
-      const cl = x => (!x ? "" : x.par3 ? club(Math.round(o.m * (x.fA || 1))) : x.tee.club);
+      const cl = x => (!x ? "" : x.par3 ? club(Math.round(o.m * (x.fA || 1) * (x.ca || 1))) : x.tee.club);
       const lay = x => (x && x.second && x.second.kind === "layup" ? x.second.L : null);
       const changes = [];
       if (C && cl(S) !== cl(C)) changes.push(`${cl(C)} → ${cl(S)}`);

@@ -508,3 +508,15 @@ html.rfeg .rec-hud .seg.rt-tabs{background:rgba(255,255,255,.14)!important}
 .co-dm{font-size:12px;color:var(--fg2)}
 .co-cond.flash{animation:coflash 1.2s ease}
 @keyframes coflash{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 45%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+.co-ins{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.4;color:var(--fg2)}.co-ins b{color:var(--fg)}.co-ins .g{color:var(--good);font-weight:600}.co-ins .b{color:var(--bad);font-weight:600}
+.co-main{display:flex;flex-direction:column;gap:16px}.co-main .co-prac{margin-top:0}
+.co-extra[hidden]{display:none}
+.co-num{width:40px!important}
+.co-wide{width:40px;font-size:10.5px}
+.co-t.m-c,.co-t.m-l,.co-t.m-i,.co-t.m-d{background:color-mix(in srgb,#e8930c 20%,transparent);color:#b86e00}
+.co-t.b-y{background:color-mix(in srgb,#d8b86a 35%,transparent);color:#8a6a12}
+.co-msel{font:inherit;font-weight:500;padding:7px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);color:var(--fg)}
+.co-mseg{width:auto!important}.co-mseg button{padding:6px 10px}
+.co-help{margin:12px 0 0;padding-left:18px;font-size:12px;color:var(--fg3);line-height:1.5}.co-help b{color:var(--fg2)}
+.co-extra .sc2-l{font-size:11.5px}
+@media(max-width:700px){.co-num,.co-wide{width:calc(100% - 3px)!important;max-width:40px;font-size:10px}.co-extra .sc2-l{font-size:9.5px;padding-left:6px}}
