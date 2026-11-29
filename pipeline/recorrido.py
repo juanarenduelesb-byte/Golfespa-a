@@ -7,7 +7,10 @@ vegetación, edificios y la costa. Los datos de OpenStreetMap son © OpenStreetM
 
 Uso: python3 pipeline/recorrido.py buenavista -16.879 28.363 -16.849 28.381 [prefijo del nombre de los hoyos]
   Campos de 2027 hechos: buenavista, hilversum, rungsted, lausanne, morfontaine ("Grand Parcours").
-  No están dibujados en OpenStreetMap (nov 2026): Santa Elena, Woburn Duchess, Royal Waterloo La Marache, Dar Es Salam Rojo.
+  Pendientes de dibujar en OpenStreetMap (guía preparada en nov 2026). Prefijo del name de los hoyos:
+    santaelena "Santa Elena", woburn "Duchess", waterloo "La Marache", rabat "Rouge".
+    Al terminar: python3 pipeline/recorrido.py <id> w s e n "<prefijo>", añadir <id> a REC en site/privado/cal.js
+    y comprobar cada hoyo contra la tarjeta (diferencia > 25 m = revisar tee o número).
 Salida: site/privado/rec/<id>.js  (window.REC.<id>)
 """
 import json, math, os, sys, urllib.request
