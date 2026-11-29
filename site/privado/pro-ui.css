@@ -63,6 +63,7 @@ html.ui-pro .card-p .av{width:54px;height:54px}
 html.ui-pro .card-p .nm{font-size:15px;font-weight:700;letter-spacing:-.01em}
 html.ui-pro .card-p .sub{color:var(--fg3)}
 html.ui-pro .card-p .stats{margin-top:8px}
+html.ui-pro .nodata{opacity:1}
 html.ui-pro .nodata .av{filter:grayscale(.7);opacity:.75}
 html.ui-pro .nodata .nm{color:var(--fg2)}
 html.ui-pro .nodata .chip{background:transparent;border:1px dashed var(--line2);color:var(--fg3)}
