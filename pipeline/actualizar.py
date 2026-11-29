@@ -435,19 +435,25 @@ def let_feed(year, code, tries=3):
         urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20).read().decode("utf-8", "replace"))
 
 
-def let_same(full_name, e):
-    """¿Es nuestra jugadora? Más estricto que same_person: el LET está lleno de profesionales españolas
-    con nombres parecidos (p. ej. «Marta Muñoz Jiménez» no es «Marta Muñoz Escudero»)."""
-    if (e.get("nationality") or "") != "ESP" or not same_person(full_name, e.get("name", "")):
+def strict_person(full_name, other, full=False):
+    """same_person, pero si las dos tienen dos apellidos tienen que coincidir los dos
+    («Marta Muñoz Jiménez» no es «Marta Muñoz Escudero»). full=True: nombre completo."""
+    if not same_person(full_name, other):
         return False
     a = norm(full_name)
-    b = norm(re.sub(r"\(.*?\)", "", e.get("name", "")))
+    b = norm(re.sub(r"\(.*?\)", "", other or ""))
     sa, sb = set(a[1:]), set(b[1:])
     if len(sa) >= 2 and len(sb) >= 2 and not (sa <= sb or sb <= sa):
-        return False  # distinto segundo apellido
-    if (e.get("pro_ind") or "") == "Pro" and not sa <= sb:
-        return False  # una profesional solo cuenta si coincide el nombre completo
-    return True
+        return False
+    return sa <= sb if full else True
+
+
+def let_same(full_name, e):
+    """¿Es nuestra jugadora? El LET está lleno de profesionales españolas con nombres parecidos:
+    una profesional solo cuenta si coincide el nombre completo."""
+    if (e.get("nationality") or "") != "ESP":
+        return False
+    return strict_person(full_name, e.get("name", ""), full=(e.get("pro_ind") or "") == "Pro")
 
 
 def let_dates(s):
@@ -529,7 +535,7 @@ def run_let_scan(cfg, pls, auto, estado):
         eid = f"let{y % 100}{code.lower()}"
         web = f"https://ladieseuropeantour.com/tourschool?id={y}" if code.startswith("Q") else \
               f"https://ladieseuropeantour.com/tournaments-information/{code}/{y}"
-        rec = {"id": eid, "n": let_name(ev, code, y), "a": ev["a"], "b": ev["b"], "loc": ev["loc"], "fmt": "stroke", "ind": True, "src": web}
+        rec = {"id": eid, "n": let_name(ev, code, y), "a": ev["a"], "b": ev["b"], "loc": ev["loc"], "fmt": "stroke", "ind": True, "src": web, "det": True}
         for p in hits:
             if p["mode"] == "ncaa":
                 lst = auto["ev"]["ncaa"].setdefault(p["u"], [])
@@ -706,7 +712,7 @@ def run_rfeg_scan(pls, auto, estado):
                 auto["errores"].append(f"RFEG {tid}: {e}")
             info["leido"] = b < TODAY
             continue
-        hits = [(p, next((r for r in rows if same_person(p["n"], r["name"])), None)) for p in nac]
+        hits = [(p, next((r for r in rows if strict_person(p["n"], r["name"])), None)) for p in nac]
         hits = [(p, r) for p, r in hits if r]
         info["leido"] = b < TODAY and bool(rows)
         if not hits:
@@ -751,7 +757,9 @@ def run_wagr_events(pls, auto, estado):
                                 "county": "", "pageSize": 2000, "playerIDs": "", "age": "", "asOfDate": "", "includeFirstStats": "false",
                                 "sortString": "", "isRangeUnder": "false", "isRangeOver": "false", "isThisAgeOnly": "false"})
     L = [x for x in fetch_json(f"{WAGR_API}/rankings/getRankings?{q}")["rankingLandingModels"] if x.get("gender") == "F"]
-    frm = (TODAY - timedelta(days=60 if "--temporada" in ARGS else 21))
+    # cada día, las últimas 3 semanas; el 1 y el 15 de cada mes, repaso a fondo de los últimos 4 meses
+    deep = "--temporada" in ARGS or TODAY.day in (1, 15)
+    frm = (TODAY - timedelta(days=120 if deep else 21))
     evinfo = {}
     q2 = urllib.parse.urlencode({"gender": "F", "pageNumber": 1, "pageSize": 2000, "startDate": frm.isoformat(), "endDate": TODAY.isoformat(),
                                  "sortString": "eventStartDate asc", "includeMixtGenderEvents": "true", "country": "", "county": "", "eventType": "",
@@ -762,12 +770,14 @@ def run_wagr_events(pls, auto, estado):
     n = 0
     ncaa_ids = {p["id"] for p in pls if p["mode"] == "ncaa"}
     for p in [p for p in pls if p["mode"] == "nac" and p["id"] not in ncaa_ids]:  # las de la NCAA ya tienen sus torneos allí
-        hit = [x for x in L if same_person(p["n"], x["playerFullName"])]
+        hit = [x for x in L if strict_person(p["n"], x["playerFullName"])]
+        if len(hit) > 1:
+            hit = [x for x in hit if strict_person(p["n"], x["playerFullName"], full=True)]
         if len(hit) != 1:
             continue
         w = hit[0]
         prof = f"https://www.wagr.com/playerprofile/{w['playerProfileLink']}"
-        evs = fetch_json(f"{WAGR_API}/playerprofile/getPlayerEvents?profileId={w['playerId']}&tab=Counting&pageSize=60&pageNumber=1").get("playerProfileEvents", [])
+        evs = fetch_json(f"{WAGR_API}/playerprofile/getPlayerEvents?profileId={w['playerId']}&tab=All&pageSize=80&pageNumber=1").get("playerProfileEvents", [])
         mine = set(pev.get(p["id"], [])) | set(auto["res"]["nac"].get(p["id"], {}))
         for e in evs:
             info = evinfo.get(e["eventId"])
@@ -775,25 +785,35 @@ def run_wagr_events(pls, auto, estado):
                 continue  # fuera de la ventana de fechas
             a, b = info["eventStartDate"][:10], info["eventEndDate"][:10]
             pos = str(e.get("finishPosition") or "").strip()
-            spain = (e.get("country") or "") == "Spain"
             pro = (e.get("type") or "") == "Pro"
-            if spain and not pro and pos != "1":
-                continue  # en España ya lo cubre la RFEG; los regionales solo si gana
+            # Todos los torneos, también los regionales en España (lo que puntúa para el ranking nacional se elige después).
             # ¿ya lo tiene (mismo torneo por fechas)?
             same = [x for x in allev if x["id"] in mine and abs((d(x["a"]) - d(a)).days) <= 2]
             if same:
+                continue
+            # ¿el torneo ya está en la web (p. ej. leído de la RFEG) aunque a ella no se le recogiera? se usa ese
+            words = {w for w in norm(info["eventName"]) if len(w) > 4} - {"campeonato", "championship", "spain", "spanish",
+                                                                            "espana", "femenino", "ladies", "women", "girls", "amateur"}
+            twin = next((x for x in allev if abs((d(x["a"]) - d(a)).days) <= 1 and words & set(norm(x["n"]))), None)
+            if twin and not twin["id"].startswith("w"):
+                mine.add(twin["id"])
+                if twin["id"] not in auto["res"]["nac"].get(p["id"], {}):
+                    auto["res"]["nac"].setdefault(p["id"], {})[twin["id"]] = {"pos": pos or "—", "rounds": [], "tp": None,
+                                                                             "note": "Puesto según WAGR", "src": prof}
+                    n += 1
+                    log(f"WAGR: {p['n']} {pos} en {twin['n']} ({a}), torneo que ya estaba en la web")
                 continue
             eid = f"w{e['eventId']}"
             if not any(x["id"] == eid for x in auto["ev"]["nac"]):
                 auto["ev"]["nac"].append({"id": eid, "n": info["eventName"].strip(), "a": a, "b": b,
                                           "loc": " · ".join(x for x in [info.get("course") or "", info.get("country") or ""] if x),
-                                          "fmt": "stroke", "src": prof})
+                                          "fmt": "stroke", "src": prof, "det": True})
                 allev.append({"id": eid, "n": info["eventName"], "a": a, "b": b})
             auto["res"]["nac"].setdefault(p["id"], {})[eid] = {"pos": pos or "—", "rounds": [], "tp": None,
                                                                  "note": "Puesto según WAGR" + (" · torneo profesional" if pro else ""), "src": prof}
             n += 1
             log(f"WAGR: {p['n']} {pos} en {info['eventName']} ({a})")
-    log(f"WAGR torneos: {n} resultados nuevos de jugadoras nacionales")
+    log(f"WAGR torneos ({'repaso de 4 meses' if deep else 'últimas 3 semanas'}): {n} resultados nuevos de jugadoras nacionales")
 
 
 # ----------------------------------------------- RFEG: Ranking Nacional Sub-18
