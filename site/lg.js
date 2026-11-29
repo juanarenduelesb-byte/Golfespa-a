@@ -1,10 +1,10 @@
-/* Liquid Glass (prueba): capa de controles y navegación al estilo iOS / macOS 26.
+/* Liquid Glass: capa de controles y navegación al estilo iOS / macOS 26.
    - El contenido sigue sólido (tarjetas, tablas, gráficos): Apple reserva el cristal para la capa de navegación.
    - Refracción real (el «efecto lupa») con un mapa de desplazamiento SVG en navegadores Chromium;
      en Safari y Firefox se ve cristal esmerilado con brillos, sin refracción.
    - Selector deslizante con muelle en los controles segmentados, botones que «se encienden» al pulsar
      y barra de pestañas flotante abajo en el móvil.
-   Se activa con ?diseno=glass y se quita con ?diseno=solido. */
+   Activo para todos desde tema.js. */
 (function () {
   "use strict";
   var H = document.documentElement;

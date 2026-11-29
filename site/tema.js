@@ -5,11 +5,11 @@
     var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/tema-rfeg.css";
     document.head.appendChild(l);
     localStorage.removeItem("esp-tema");
-    /* prueba Liquid Glass: ?diseno=glass la activa en este navegador, ?diseno=solido la quita */
+    
     var g = new URLSearchParams(location.search).get("diseno");
-    if (g === "glass") localStorage.setItem("esp-lg", "1");
-    if (g === "solido") localStorage.removeItem("esp-lg");
-    if (localStorage.getItem("esp-lg") === "1") {
+    /* Liquid Glass ya es el diseño de la web para todos */
+    localStorage.removeItem("esp-lg");
+    if (true) {
       document.documentElement.classList.add("lg");
       var lc = document.createElement("link"); lc.rel = "stylesheet"; lc.href = "/lg.css"; document.head.appendChild(lc);
       var ls = document.createElement("script"); ls.src = "/lg.js"; ls.defer = true; document.head.appendChild(ls);
