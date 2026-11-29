@@ -371,3 +371,17 @@ html[data-theme="dark"] .mc-in.bd{color:#FF6B70}
 .mc-k.eg{background:#D41F28!important;border-radius:50%!important}.mc-k.bd{background:color-mix(in srgb,#D41F28 14%,transparent)!important;box-shadow:inset 0 0 0 1.5px #D41F28;border-radius:50%!important}.mc-k.bg{background:var(--line2)!important}.mc-k.db{background:var(--fg)!important}
 .mc-card .sc2-foot .muted{flex:1;text-align:right}
 @media(max-width:760px){.mc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mc-card .sc2-foot .muted{text-align:left}}
+
+/* mismo aspecto en todas las tarjetas de campo */
+.mc-mini{margin:12px 0 6px}
+.mc-mini .sc2-g>*:nth-child(-n+11){border-top:0}
+.mc-mini .sc2-l,.mc-mini .sc2-c{height:36px}
+.rc .sc2-par{width:24px;height:24px;font-size:12px;margin:3px 0 2px;color:inherit}
+.rc .sc2-par.p3{color:#8A6400}.rc .sc2-par.p5{color:#B3141C}
+.rc.on .sc2-par{background:rgba(255,255,255,.25)!important;color:#fff!important}
+html[data-theme="dark"] .rc .sc2-par.p3{color:#FAC844}html[data-theme="dark"] .rc .sc2-par.p5{color:#FF6B70}
+.holes .h{border-radius:12px;padding:6px 0 5px;background:var(--line)}
+.holes .h.p3{background:color-mix(in srgb,#E0A800 18%,transparent);color:#8A6400}
+.holes .h.p5{background:color-mix(in srgb,#D41F28 13%,transparent);color:#B3141C}
+html[data-theme="dark"] .holes .h.p3{color:#FAC844}html[data-theme="dark"] .holes .h.p5{color:#FF6B70}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]) .holes .h.p3,html:not([data-theme="light"]) .rc .sc2-par.p3{color:#FAC844}html:not([data-theme="light"]) .holes .h.p5,html:not([data-theme="light"]) .rc .sc2-par.p5{color:#FF6B70}}

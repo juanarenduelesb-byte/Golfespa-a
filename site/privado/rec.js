@@ -288,7 +288,7 @@ window.RecView = function (root, D, meta) {
   const total = info.reduce((s, o) => s + o.m, 0), parT = info.reduce((s, o) => s + o.par, 0);
   function renderCard() {
     const cell = (o, k) => { const S = strat(k), d = S ? S.exp - o.par : 0;
-      return `<button class="rc${st.mode === "hole" && st.i === k ? " on" : ""}" data-k="${k}"><b>${k + 1}</b><span>Par ${o.par}</span><em>${o.m}</em>${S ? `<i class="rx ${d < -.05 ? "g" : d > .25 ? "b" : ""}">${f2(S.exp)}</i>` : ""}</button>`; };
+      return `<button class="rc${st.mode === "hole" && st.i === k ? " on" : ""}" data-k="${k}"><b>${k + 1}</b><span class="sc2-par p${o.par}" title="Par ${o.par}">${o.par}</span><em>${o.m} m</em>${S ? `<i class="rx ${d < -.05 ? "g" : d > .25 ? "b" : ""}">${f2(S.exp)}</i>` : ""}</button>`; };
     const sum = (a, b) => info.slice(a, b).reduce((s, o) => s + o.m, 0), sp = (a, b) => info.slice(a, b).reduce((s, o) => s + o.par, 0);
     card.innerHTML = `<div class="rc-row">${info.slice(0, 9).map((o, k) => cell(o, k)).join("")}<div class="rc tot"><b>Ida</b><span>Par ${sp(0, 9)}</span><em>${sum(0, 9)}</em></div></div>
       <div class="rc-row">${info.slice(9).map((o, k) => cell(o, k + 9)).join("")}<div class="rc tot"><b>Vuelta</b><span>Par ${sp(9, 18)}</span><em>${sum(9, 18)}</em></div></div>
