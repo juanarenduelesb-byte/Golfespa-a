@@ -1,5 +1,5 @@
-/* Tema RFEG (vista previa): colores sólidos estilo Apple, vidrio líquido con bordes y sin sombras.
-   Solo se aplica si el navegador tiene activada la vista previa (html.rfeg). */
+/* Tema RFEG: colores sólidos estilo Apple, vidrio líquido con bordes y sin sombras.
+   Se activa en toda la web desde tema.js (html.rfeg). */
 html.rfeg{--bg:#F5F6F8;--blob1:transparent;--blob2:transparent;--blob3:transparent;
   --glass:rgba(255,255,255,.86);--glass-strong:#ffffff;--glass-edge:#E2E8F0;--glass-shadow:none;--shine:transparent;
   --fg:#0B1421;--fg2:#455060;--fg3:#5d6878;--line:#E2E8F0;--line2:#CBD3DD;
