@@ -151,7 +151,7 @@ window.CalPage = function (C) {
     $app.innerHTML = shell("cal", `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="#/${pool}/cal" style="margin-bottom:14px">← Calendario 2027</a>${tabs(pool, ev, "rec")}</div>
       <section class="rec-wrap"><div class="rec-head"><div><div class="eyebrow">${esc(range(ev.a, ev.b))} 2027 · ${esc(ev.short)}</div><h2>${esc(c.l)}</h2><div class="muted">${esc(c.place)} · ${esc(c.designer)}</div></div></div><div class="rec-root"><div class="rec-loading">Cargando el recorrido…</div></div></section>`);
     bindShell();
-    const go = () => { const root = $app.querySelector(".rec-root"); if (!root || !window.REC || !window.REC[id]) return; window.RecView(root, window.REC[id], { course: c.l, pars: c.pars, si: c.si, meters: K.tee.m, tee: teeName(K.tee.n).toLowerCase() }); };
+    const go = () => { const root = $app.querySelector(".rec-root"); if (!root || !window.REC || !window.REC[id]) return; window.RecView(root, window.REC[id], { course: c.l, pars: c.pars, si: c.si, meters: K.tee.m, tee: teeName(K.tee.n).toLowerCase(), players: eligible(pool, ev).sort((a, b) => a.p.n.localeCompare(b.p.n, "es")) }); };
     if (window.REC && window.REC[id] && window.RecView) return go();
     const load = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
     Promise.all([window.RecView ? 0 : load("rec.js"), load(`rec/${id}.js`)]).then(go).catch(() => { const r = $app.querySelector(".rec-root"); if (r) r.innerHTML = `<div class="badbox">No se ha podido cargar el recorrido.</div>`; });

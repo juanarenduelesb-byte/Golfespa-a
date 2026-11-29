@@ -6,7 +6,11 @@ window.RecView = function (root, D, meta) {
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
   const F = D.f, HOLES = D.holes;
-  const st = { mode: "overview", i: 0, cam: null, busy: false, playing: false, shot: -1, timer: 0 };
+  const st = { mode: "overview", i: 0, cam: null, busy: false, playing: false, shot: -1, timer: 0, p: null };
+  const PLAYERS = meta.players || [];
+  const LS = "esp-drive";
+  const driveOf = id => { try { return +JSON.parse(localStorage.getItem(LS) || "{}")[id] || 225; } catch (e) { return 225; } };
+  const setDrive = (id, v) => { try { const o = JSON.parse(localStorage.getItem(LS) || "{}"); o[id] = v; localStorage.setItem(LS, JSON.stringify(o)); } catch (e) {} };
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- utilidades geométricas ---------- */
@@ -47,6 +51,112 @@ window.RecView = function (root, D, meta) {
     return { h, L, tee, pin, len, m, par, si: meta.si[k], notes, shots: plan(L, len, m, par) };
   });
 
+  /* ---------- estrategia según las estadísticas de una jugadora ----------
+     Con lo que dicen sus Excel (calles, greens, scrambling, putts por green) y su drive (lo pones tú),
+     prueba cada palo de salida y cada punto de apuntado, mira dónde caería la bola (dispersión lateral
+     sacada de su % de calles) y qué hay en el suelo (calle, rough, búnker, agua, vegetación), y calcula
+     los golpes esperados hasta meterla. Se queda con la opción que da el resultado más bajo. */
+  const bb = P => { let a = [1e9, 1e9, -1e9, -1e9]; P.forEach(p => { a[0] = Math.min(a[0], p[0]); a[1] = Math.min(a[1], p[1]); a[2] = Math.max(a[2], p[0]); a[3] = Math.max(a[3], p[1]); }); return a; };
+  const POLY = {}; ["fairway", "green", "tee", "bunker", "water", "scrub"].forEach(k => POLY[k] = (F[k] || []).filter(p => p.length > 2).map(p => ({ p, b: bb(p) })));
+  const inside = (pt, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { if ((P[i][1] > pt[1]) !== (P[j][1] > pt[1]) && pt[0] < (P[j][0] - P[i][0]) * (pt[1] - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; } return c; };
+  const hit = (k, pt) => POLY[k].some(o => pt[0] >= o.b[0] && pt[0] <= o.b[2] && pt[1] >= o.b[1] && pt[1] <= o.b[3] && inside(pt, o.p));
+  const lieAt = pt => (hit("water", pt) ? "water" : hit("bunker", pt) ? "bunker" : hit("fairway", pt) || hit("green", pt) || hit("tee", pt) ? "fairway" : hit("scrub", pt) ? "trees" : "rough");
+  const Phi = x => { const t = 1 / (1 + .2316419 * Math.abs(x)), d = .3989423 * Math.exp(-x * x / 2), p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+  const PhiInv = p => { let lo = -5, hi = 5; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (Phi(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const LIE = { tee: .25, fairway: 0, rough: -1.0, bunker: -1.7, trees: -2.2 };
+  function model(pl) {
+    const m = pl.m || {}, pct = v => (v == null ? null : v > 1 ? v / 100 : v);
+    const fir = Math.min(.93, Math.max(.4, pct(m.fir) ?? .7)), gir = Math.min(.9, Math.max(.3, pct(m.gir) ?? .62));
+    const scr = Math.min(.8, Math.max(.2, pct(m.scr) ?? .5));
+    const pg = Math.min(2.1, Math.max(1.6, m.puttsGir || (m.putts && gir ? (m.putts - (1 - gir) * 1.25) / (gir * 18) : 1.86)));
+    const D = driveOf(pl.p.id), sd = 15 / PhiInv((1 + fir) / 2);
+    // curva de greens en regulación de una jugadora de élite, desplazada para que su media coincida con su % real
+    const base = (r, k, lie) => 1 / (1 + Math.exp((r - 172) / 30 - k - LIE[lie]));
+    let lo = -3, hi = 3;
+    for (let it = 0; it < 40; it++) { const k = (lo + hi) / 2; let a = 0, n = 0; for (let r = 90; r <= 190; r += 10) { a += fir * base(r, k, "fairway") + (1 - fir) * base(r, k, "rough"); n++; } if (a / n < gir) lo = k; else hi = k; }
+    const k = (lo + hi) / 2;
+    return { D, sd, fir, gir, scr, pg, pgir: (r, lie) => base(Math.max(25, r), k, lie), miss: { fir: m.fir == null, gir: m.gir == null, scr: m.scr == null } };
+  }
+  function strategy(o, M) {
+    const scaleW = o.len / o.m, pin = o.pin, gb = (o.notes.find(n => /junto al green/.test(n)) || "0").match(/\d+/);
+    const fb = Math.min(.5, .12 * (gb ? +gb[0] : 0)), scrE = M.scr * (1 - .25 * fb);
+    const fail = 3.05, ok = 2;
+    const memo = new Map();
+    function from(r, lie) { // golpes esperados hasta meterla desde r metros
+      const key = lie + Math.round(r / 4); if (memo.has(key)) return memo.get(key);
+      const reach = { tee: 200, fairway: 195, rough: 170, bunker: 150, trees: 120 }[lie] || 170;
+      let best = Infinity, how = null;
+      if (r <= reach) { const p = M.pgir(r, lie); best = 1 + p * M.pg + (1 - p) * (scrE * ok + (1 - scrE) * fail); how = { kind: "green", r, p }; }
+      // desde rough, búnker o árboles el golpe de colocación es más corto, menos preciso y a veces cuesta algo más
+      const CAP = { tee: 230, fairway: 205, rough: 165, bunker: 130, trees: 90 }[lie] || 165;
+      const PF = { tee: .95, fairway: .95, rough: .8, bunker: .75, trees: .6 }[lie] || .8;
+      const PEN = { rough: .05, bunker: .12, trees: .35 }[lie] || 0;
+      if (r > 110) for (const L of [70, 90, 110]) { // dejarla a una distancia cómoda
+        const adv = r - L; if (adv > Math.min(M.D - 15, CAP) || adv < 40) continue;
+        const pf = Math.min(.95, PF * (.75 + .3 * M.fir)), e = 1 + PEN + pf * from(L, "fairway").e + (1 - pf) * from(L, "rough").e;
+        if (e < best - .005) { best = e; how = { kind: "layup", r, L, adv }; }
+      }
+      if (!isFinite(best)) { // demasiado lejos para cualquier plan: avanzar lo que se pueda
+        const adv = Math.min(r - 60, M.D - 25, CAP), pf = Math.min(.9, PF * (.75 + .3 * M.fir));
+        best = 1 + PEN + pf * from(r - adv, "fairway").e + (1 - pf) * from(r - adv, "rough").e; how = { kind: "layup", r, L: Math.round(r - adv), adv };
+      }
+      const out = { e: best, how }; memo.set(key, out); return out;
+    }
+    const E = (r, lie) => from(r, lie).e;
+    if (o.par === 3) {
+      const f = from(o.m, "tee");
+      return { exp: f.e, tee: null, second: f.how, alts: [], par3: true };
+    }
+    // salida: cada palo y cada punto de apuntado
+    const clubs = [["Driver", M.D], ["Madera 3", M.D - 18], ["Híbrido", M.D - 38], ["Hierro 5", M.D - 55]];
+    const opts = [];
+    for (const [cname, cd] of clubs) {
+      const x = Math.min(cd, o.m - 60); if (x < 120) continue;
+      const c = along(o.L, x * scaleW), c2 = along(o.L, Math.min(x * scaleW + 2, o.len));
+      const dir = [c2[0] - c[0], c2[1] - c[1]], dl = Math.hypot(...dir) || 1, nrm = [-dir[1] / dl, dir[0] / dl];
+      const sd = M.sd * (cd / M.D) ** 1.1;
+      let bestA = null;
+      for (let a = -12; a <= 12; a += 4) {
+        let e = 1, pw = 0, cats = {};
+        for (let s = -48; s <= 48; s += 3) {
+          const w = Phi((s + 1.5 - a) / sd) - Phi((s - 1.5 - a) / sd); if (w < 1e-4) continue;
+          const pt = [c[0] + nrm[0] * s * scaleW, c[1] + nrm[1] * s * scaleW];
+          const lie = lieAt(pt), r = dist(pt, pin) / scaleW;
+          cats[lie] = (cats[lie] || 0) + w; pw += w;
+          e += lie === "water" ? w * (1 + E(r + 10, "rough")) : w * E(r, lie);
+        }
+        e += (1 - pw) * (E(Math.max(60, o.m - x), "rough") + .15);
+        if (!bestA || e < bestA.e) bestA = { e, a, cats, x, c, nrm, sd };
+      }
+      opts.push({ club: cname, d: Math.round(x), ...bestA });
+    }
+    opts.sort((a, b) => a.e - b.e);
+    const t = opts[0], land = [t.c[0] + t.nrm[0] * t.a * scaleW, t.c[1] + t.nrm[1] * t.a * scaleW];
+    const r2 = dist(land, pin) / scaleW, nxt = from(r2, "fairway");
+    return { exp: t.e, tee: t, land, second: nxt.how, alts: opts.slice(1, 3), r2 };
+  }
+  const STRAT = new Map();
+  function strat(k) { const pl = st.p; if (!pl) return null; const key = k + "|" + pl.p.id + "|" + driveOf(pl.p.id); if (!STRAT.has(key)) STRAT.set(key, strategy(info[k], model(pl))); return STRAT.get(key); }
+  const f1 = v => v.toFixed(1).replace(".", ","), f2 = v => v.toFixed(2).replace(".", ",");
+  const pc = v => Math.round(v * 100) + "%";
+  function stratNotes(o, S, M) {
+    const out = [];
+    if (S.par3) {
+      const h = S.second;
+      out.push(`<b>Salida:</b> ${club(o.m)} a ${o.m} m al centro del green · ${pc(h.p)} de greens`);
+      return out;
+    }
+    const t = S.tee, side = t.a > 2 ? "a la derecha del centro" : t.a < -2 ? "a la izquierda del centro" : "al centro de la calle";
+    out.push(`<b>Salida:</b> ${t.club} (${t.d} m) ${side} · ${pc(t.cats.fairway || 0)} de calles`);
+    const risk = ["bunker", "water", "trees"].filter(k => (t.cats[k] || 0) > .04).map(k => `${pc(t.cats[k])} ${k === "bunker" ? "búnker" : k === "water" ? "agua" : "árboles"}`);
+    if (risk.length) out.push(`<span class="warn">Riesgo con ese golpe: ${risk.join(" · ")}</span>`);
+    const h = S.second;
+    if (h && h.kind === "layup") out.push(`<b>Segundo:</b> dejarla a ${h.L} m (${club(h.adv)}) y entrar con ${club(h.L)}`);
+    else if (h) out.push(`<b>Segundo:</b> ${club(h.r)} desde ${Math.round(h.r)} m · ${pc(h.p)} de greens`);
+    if (S.alts[0]) out.push(S.alts[0].e - S.exp < .01 ? `<span class="alt">Con ${S.alts[0].club.toLowerCase()} daría lo mismo</span>` : `<span class="alt">Con ${S.alts[0].club.toLowerCase()}: ${f2(S.alts[0].e)} (${f2(S.alts[0].e - S.exp)} golpes más)</span>`);
+    return out;
+  }
+
   /* golpe a golpe haciendo el par: salida, segundo (y tercero en pares 5) y dos putts */
   function club(d) { return d >= 205 ? "Driver" : d >= 180 ? "Madera 3" : d >= 160 ? "Híbrido" : d >= 145 ? "Hierro 6" : d >= 130 ? "Hierro 7" : d >= 115 ? "Hierro 8" : d >= 100 ? "Hierro 9" : d >= 80 ? "Wedge" : "Sand wedge"; }
   function plan(L, len, m, par) {
@@ -69,6 +179,23 @@ window.RecView = function (root, D, meta) {
     return out;
   }
 
+  function planFor(k) {
+    const o = info[k], S = strat(k); if (!S) return o.shots;
+    const pin = o.pin, out = [];
+    const prev = o.L[o.L.length - 2] || o.L[0], u = (() => { const d = [pin[0] - prev[0], pin[1] - prev[1]], l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l]; })();
+    const nrm = [-u[1], u[0]], near = (m, side) => [pin[0] - u[0] * m + nrm[0] * side, pin[1] - u[1] * m + nrm[1] * side];
+    let at = o.tee;
+    if (!S.par3) { out.push({ a: at, b: S.land, d: S.tee.d, club: S.tee.club, kind: "full" }); at = S.land; }
+    let h = S.second;
+    if (h && h.kind === "layup") { const b = along(o.L, (o.m - h.L) * o.len / o.m); out.push({ a: at, b, d: Math.round(h.adv), club: club(h.adv), kind: "full" }); at = b; h = { kind: "green", r: h.L }; }
+    const r = h ? h.r : o.m; const g = near(r > 120 ? 8 : 5, 3);
+    out.push({ a: at, b: g, d: Math.round(r), club: club(r), kind: "full" });
+    const mid = near(1.1, 0);
+    out.push({ a: g, b: mid, d: Math.round(dist(g, pin) / (o.len / o.m)), club: "Putt", kind: "putt" });
+    out.push({ a: mid, b: pin.slice(), d: 1, club: "Putt", kind: "putt", holed: true });
+    return out;
+  }
+
   /* ---------- escena ---------- */
   root.innerHTML = `
     <div class="rec-stage" tabindex="0" aria-label="Recorrido del campo. Usa las flechas para cambiar de hoyo.">
@@ -76,12 +203,14 @@ window.RecView = function (root, D, meta) {
       <svg class="rec-fx" aria-hidden="true"></svg>
       <div class="rec-pins"></div>
       <div class="rec-hud rec-top"></div>
+      ${PLAYERS.length ? `<div class="rec-hud rec-who"><label>Jugar como</label><select class="rec-sel"><option value="">Par (visión general)</option>${PLAYERS.map((p, k) => `<option value="${k}">${esc(p.p.n)}</option>`).join("")}</select><div class="rec-drive"></div></div>` : ""}
       <div class="rec-hud rec-shots"></div>
       <div class="rec-attr">${esc(D.attribution)} · dibujo estilizado</div>
     </div>
     <div class="rec-card"></div>`;
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
   const stage = root.querySelector(".rec-stage"), tilt = root.querySelector(".rec-tilt"), svg = root.querySelector(".rec-map"), fx = root.querySelector(".rec-fx");
+  const whoSel = root.querySelector(".rec-sel"), driveEl = root.querySelector(".rec-drive");
   const pins = root.querySelector(".rec-pins"), top = root.querySelector(".rec-top"), shotsEl = root.querySelector(".rec-shots"), card = root.querySelector(".rec-card");
 
   const box = D.box, coast = (F.coast[0] || []).slice();
@@ -110,10 +239,11 @@ window.RecView = function (root, D, meta) {
       ${layer("path", F.path, false)}
       ${layer("fairway", F.fairway)}${layer("tee", F.tee)}${layer("green", F.green)}${layer("bunker", F.bunker)}
       ${layer("bld", F.building)}
+      <g class="plan"></g>
       <g class="lines">${info.map((o, k) => `<path data-h="${k}" d="${dpath(o.L, false)}"/>`).join("")}</g>
       <circle class="probe" r=".01" cx="0" cy="0"/>
     </g>`;
-  const cam = svg.querySelector(".cam"), probe = svg.querySelector(".probe");
+  const cam = svg.querySelector(".cam"), probe = svg.querySelector(".probe"), planG = svg.querySelector(".plan");
 
   /* ---------- cámara ---------- */
   let W = 0, Hh = 0;
@@ -157,28 +287,39 @@ window.RecView = function (root, D, meta) {
   /* ---------- interfaz ---------- */
   const total = info.reduce((s, o) => s + o.m, 0), parT = info.reduce((s, o) => s + o.par, 0);
   function renderCard() {
-    const cell = (o, k) => `<button class="rc${st.mode === "hole" && st.i === k ? " on" : ""}" data-k="${k}"><b>${k + 1}</b><span>Par ${o.par}</span><em>${o.m}</em></button>`;
+    const cell = (o, k) => { const S = strat(k), d = S ? S.exp - o.par : 0;
+      return `<button class="rc${st.mode === "hole" && st.i === k ? " on" : ""}" data-k="${k}"><b>${k + 1}</b><span>Par ${o.par}</span><em>${o.m}</em>${S ? `<i class="rx ${d < -.05 ? "g" : d > .25 ? "b" : ""}">${f2(S.exp)}</i>` : ""}</button>`; };
     const sum = (a, b) => info.slice(a, b).reduce((s, o) => s + o.m, 0), sp = (a, b) => info.slice(a, b).reduce((s, o) => s + o.par, 0);
     card.innerHTML = `<div class="rc-row">${info.slice(0, 9).map((o, k) => cell(o, k)).join("")}<div class="rc tot"><b>Ida</b><span>Par ${sp(0, 9)}</span><em>${sum(0, 9)}</em></div></div>
       <div class="rc-row">${info.slice(9).map((o, k) => cell(o, k + 9)).join("")}<div class="rc tot"><b>Vuelta</b><span>Par ${sp(9, 18)}</span><em>${sum(9, 18)}</em></div></div>
-      <div class="rc-foot"><span>Par ${parT} · ${total.toLocaleString("es-ES")} m desde las barras ${esc(meta.tee)}</span><button class="btn sm" data-ov>Ver todo el campo</button></div>`;
+      <div class="rc-foot"><span>Par ${parT} · ${total.toLocaleString("es-ES")} m desde las barras ${esc(meta.tee)}${st.p ? ` · <b>${esc(st.p.p.n)}: ${f1(expTotal())} esperado (${sgn(expTotal() - parT)})</b>` : ""}</span><button class="btn sm" data-ov>Ver todo el campo</button></div>`;
     card.querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => goHole(+b.dataset.k)));
     card.querySelector("[data-ov]").addEventListener("click", overview);
   }
+  const expTotal = () => info.reduce((a, o, k) => a + strat(k).exp, 0);
+  const sgn = v => (v >= 0 ? "+" : "−") + f1(Math.abs(v));
   function renderTop() {
+    if (st.p && st.mode === "overview") {
+      const t = expTotal();
+      top.innerHTML = `<div class="rt-eyebrow">${esc(st.p.p.n)} en ${esc(meta.course)}</div><div class="rt-big">${f1(t)} <small>golpes esperados (${sgn(t - parT)})</small></div><div class="rt-sub">Jugando cada hoyo de la forma más inteligente según sus números. Toca un hoyo para ver cómo.</div>`;
+      shotsEl.innerHTML = `<button class="btn pri" data-go="0">Ver su estrategia hoyo a hoyo ›</button>`;
+      shotsEl.querySelector("[data-go]").addEventListener("click", () => goHole(0));
+      return;
+    }
     if (st.mode === "overview") {
       top.innerHTML = `<div class="rt-eyebrow">${esc(meta.course)}</div><div class="rt-big">18 hoyos · Par ${parT}</div><div class="rt-sub">${total.toLocaleString("es-ES")} m · toca un hoyo para volar hasta él</div>`;
       shotsEl.innerHTML = `<button class="btn pri" data-go="0">Empezar en el hoyo 1 ›</button>`;
       shotsEl.querySelector("[data-go]").addEventListener("click", () => goHole(0));
       return;
     }
-    const o = info[st.i];
+    const o = info[st.i], S = strat(st.i), shots = S ? planFor(st.i) : o.shots;
     top.innerHTML = `<div class="rt-eyebrow">Hoyo ${st.i + 1} de 18${o.si ? ` · hándicap ${o.si}` : ""}</div>
       <div class="rt-big"><span class="rt-n">${st.i + 1}</span> Par ${o.par} · ${o.m} m</div>
-      ${o.notes.length ? `<ul class="rt-notes">${o.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`;
+      ${o.notes.length ? `<ul class="rt-notes">${o.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+      ${S ? `<div class="rt-strat"><div class="rt-exp"><span>Esperado</span><b>${f2(S.exp)}</b><em class="${S.exp - o.par < -.05 ? "g" : S.exp - o.par > .25 ? "b" : ""}">${sgn(S.exp - o.par).replace(",", ",")}</em></div><ul>${stratNotes(o, S).map(x => `<li>${x}</li>`).join("")}</ul></div>` : ""}`;
     shotsEl.innerHTML = `<button class="icon-btn rs-nav" data-prev aria-label="Hoyo anterior">‹</button>
-      <div class="rs-list">${o.shots.map((s, k) => `<div class="rs${k === st.shot ? " on" : k < st.shot ? " done" : ""}"><b>${k + 1}</b><span>${s.club}</span><em>${s.kind === "putt" ? (s.holed ? "dentro" : s.d + " m") : s.d + " m"}</em></div>`).join("")}</div>
-      <button class="btn pri rs-play" data-play>${st.playing ? "Jugando…" : st.shot >= o.shots.length - 1 ? "Repetir" : "Jugar el hoyo"}</button>
+      <div class="rs-list">${shots.map((s, k) => `<div class="rs${k === st.shot ? " on" : k < st.shot ? " done" : ""}"><b>${k + 1}</b><span>${s.club}</span><em>${s.kind === "putt" ? (s.holed ? "dentro" : s.d + " m") : s.d + " m"}</em></div>`).join("")}</div>
+      <button class="btn pri rs-play" data-play>${st.playing ? "Jugando…" : st.shot >= shots.length - 1 ? "Repetir" : S ? "Jugar su estrategia" : "Jugar el hoyo"}</button>
       <button class="icon-btn rs-nav" data-next aria-label="Hoyo siguiente">›</button>`;
     shotsEl.querySelector("[data-prev]").addEventListener("click", () => goHole((st.i + 17) % 18));
     shotsEl.querySelector("[data-next]").addEventListener("click", () => goHole((st.i + 1) % 18));
@@ -187,7 +328,7 @@ window.RecView = function (root, D, meta) {
   function renderPins() {
     pins.innerHTML = "";
     if (st.mode === "overview") {
-      info.forEach((o, k) => { const p = screen(o.pin); const b = document.createElement("button"); b.className = "rp"; b.style.transform = `translate(${p[0]}px,${p[1]}px)`; b.textContent = k + 1; b.title = `Hoyo ${k + 1} · par ${o.par} · ${o.m} m`;
+      info.forEach((o, k) => { const p = screen(o.pin); const b = document.createElement("button"); const S = strat(k), dd = S ? S.exp - o.par : 0; b.className = "rp" + (S ? (dd < -.05 ? " g" : dd > .25 ? " b" : " n") : ""); b.style.transform = `translate(${p[0]}px,${p[1]}px)`; b.textContent = k + 1; b.title = `Hoyo ${k + 1} · par ${o.par} · ${o.m} m${S ? ` · esperado ${f2(S.exp)}` : ""}`;
         b.addEventListener("mouseenter", () => hl(k)); b.addEventListener("mouseleave", () => hl(-1)); b.addEventListener("click", () => goHole(k)); pins.appendChild(b); });
     } else {
       const o = info[st.i], p = screen(o.pin), t = screen(o.tee);
@@ -199,14 +340,22 @@ window.RecView = function (root, D, meta) {
 
   /* ---------- navegación ---------- */
   function overview() {
-    stop(); st.mode = "overview"; st.shot = -1; stage.classList.remove("hole"); hl(-1); fx.innerHTML = "";
+    stop(); st.mode = "overview"; st.shot = -1; stage.classList.remove("hole"); hl(-1); fx.innerHTML = ""; planG.innerHTML = "";
     tilt.classList.remove("tilted"); renderTop(); renderCard();
     fly(overviewCam(), 1300, renderPins);
+  }
+  function drawPlan() {
+    planG.innerHTML = "";
+    if (!st.p || st.mode !== "hole") return;
+    const S = strat(st.i), o = info[st.i]; if (!S || !S.tee) return;
+    const t = S.tee, sc = o.len / o.m, ang = Math.atan2(t.nrm[1], t.nrm[0]) * 180 / Math.PI;
+    const c = S.land, rx = 2 * t.sd * sc, ry = 14 * sc;
+    planG.innerHTML = `<ellipse cx="${c[0]}" cy="${c[1]}" rx="${rx}" ry="${ry}" transform="rotate(${ang} ${c[0]} ${c[1]})" class="disp"/><ellipse cx="${c[0]}" cy="${c[1]}" rx="${rx / 2}" ry="${ry / 2}" transform="rotate(${ang} ${c[0]} ${c[1]})" class="disp in"/>`;
   }
   function goHole(k) {
     stop(); st.mode = "hole"; st.i = k; st.shot = -1; fx.innerHTML = ""; stage.classList.add("hole");
     svg.querySelectorAll(".lines path").forEach(p => p.classList.toggle("cur", +p.dataset.h === k));
-    tilt.classList.add("tilted"); renderTop(); renderCard();
+    tilt.classList.add("tilted"); renderTop(); renderCard(); drawPlan();
     fly(holeCam(info[k]), 1500, renderPins);
   }
   function stop() { st.playing = false; clearTimeout(st.timer); }
@@ -214,14 +363,14 @@ window.RecView = function (root, D, meta) {
   /* ---------- jugar el hoyo: trazado de cada golpe ---------- */
   function play() {
     if (st.busy) return;
-    const o = info[st.i];
+    const o = info[st.i], shots = st.p ? planFor(st.i) : o.shots;
     if (st.playing) return;
     st.playing = true; st.shot = -1; fx.innerHTML = ""; renderTop();
     const next = () => {
       if (!st.playing) return;
       st.shot++; renderTop();
-      if (st.shot >= o.shots.length) { st.playing = false; st.shot = o.shots.length - 1; renderTop(); badge(o); return; }
-      shoot(o.shots[st.shot], () => { st.timer = setTimeout(next, 420); });
+      if (st.shot >= shots.length) { st.playing = false; st.shot = shots.length - 1; renderTop(); badge(o); return; }
+      shoot(shots[st.shot], () => { st.timer = setTimeout(next, 420); });
     };
     next();
   }
@@ -262,9 +411,21 @@ window.RecView = function (root, D, meta) {
   function badge(o) {
     const p = screen(o.pin);
     const b = document.createElementNS(NS, "g"); b.setAttribute("class", "parbadge");
-    b.innerHTML = `<circle cx="${p[0]}" cy="${p[1] - 58}" r="26"/><text x="${p[0]}" y="${p[1] - 53}">Par</text>`;
+    const S = strat(st.i);
+    b.innerHTML = `<circle cx="${p[0]}" cy="${p[1] - 58}" r="${S ? 30 : 26}"/><text x="${p[0]}" y="${p[1] - 53}">${S ? f2(S.exp) : "Par"}</text>`;
     fx.appendChild(b);
   }
+
+  function renderDrive() {
+    if (!driveEl) return;
+    if (!st.p) { driveEl.innerHTML = ""; return; }
+    const D = driveOf(st.p.p.id), M = model(st.p);
+    driveEl.innerHTML = `<div class="rd-row"><span>Su drive</span><button class="icon-btn" data-d="-5" aria-label="Menos">−</button><b>${D} m</b><button class="icon-btn" data-d="5" aria-label="Más">+</button></div>
+      <div class="rd-sub">Calles ${pc(M.fir)} · Greens ${pc(M.gir)} · Scrambling ${pc(M.scr)} · ${f2(M.pg)} putts/green${M.miss.fir || M.miss.gir || M.miss.scr ? " · <i>falta algún dato: uso la media</i>" : ""}</div>`;
+    driveEl.querySelectorAll("[data-d]").forEach(b => b.addEventListener("click", () => { setDrive(st.p.p.id, Math.max(170, Math.min(280, D + +b.dataset.d))); refresh(); }));
+  }
+  function refresh() { renderDrive(); renderTop(); renderCard(); drawPlan(); fx.innerHTML = ""; st.shot = -1; if (st.mode === "overview") renderPins(); }
+  if (whoSel) whoSel.addEventListener("change", () => { stop(); st.p = whoSel.value === "" ? null : PLAYERS[+whoSel.value]; refresh(); });
 
   /* ---------- arranque ---------- */
   size(); apply(overviewCam()); renderTop(); renderCard(); renderPins();
