@@ -1,0 +1,77 @@
+/* Liquid Glass (prueba, html.lg). Solo capa de navegación y controles; el contenido sigue sólido.
+   Colores: los de la web (rojo y oro RFEG, grises neutros). */
+html.lg{
+  --lg-fill:rgba(255,255,255,.50);--lg-fill-2:rgba(255,255,255,.72);--lg-thumb:rgba(255,255,255,.86);
+  --lg-rim:rgba(255,255,255,.95);--lg-rim-2:rgba(255,255,255,.45);--lg-hair:rgba(0,0,0,.07);
+  --lg-gloss:rgba(255,255,255,.75);--lg-float:0 10px 30px -8px rgba(20,20,30,.18),0 2px 6px -2px rgba(20,20,30,.08);
+  --lg-blur:blur(14px) saturate(185%);--lg-spring:cubic-bezier(.34,1.45,.55,1);
+}
+html.lg[data-theme="dark"]{--lg-fill:rgba(44,44,48,.52);--lg-fill-2:rgba(60,60,66,.62);--lg-thumb:rgba(255,255,255,.16);--lg-rim:rgba(255,255,255,.28);--lg-rim-2:rgba(255,255,255,.08);--lg-hair:rgba(255,255,255,.10);--lg-gloss:rgba(255,255,255,.22);--lg-float:0 12px 34px -8px rgba(0,0,0,.6)}
+@media (prefers-color-scheme:dark){html.lg:not([data-theme="light"]){--lg-fill:rgba(44,44,48,.52);--lg-fill-2:rgba(60,60,66,.62);--lg-thumb:rgba(255,255,255,.16);--lg-rim:rgba(255,255,255,.28);--lg-rim-2:rgba(255,255,255,.08);--lg-hair:rgba(255,255,255,.10);--lg-gloss:rgba(255,255,255,.22);--lg-float:0 12px 34px -8px rgba(0,0,0,.6)}}
+
+/* ---- material ---- */
+html.lg header.top.glass,html.lg .side.glass,html.lg .btn:not(.pri),html.lg .icon-btn,html.lg .theme-btn,html.lg .mode-btn,html.lg .teeb,html.lg .lg-thumb{
+  background:var(--lg-fill)!important;
+  -webkit-backdrop-filter:var(--lg-blur)!important;backdrop-filter:var(--lg-blur)!important;
+  border:0!important;
+  box-shadow:inset 0 1px 0 0 var(--lg-rim),inset 0 -1px 0 0 var(--lg-rim-2),inset 0 0 0 1px var(--lg-hair)!important;
+}
+/* refracción real (Chromium): el borde dobla lo que pasa por debajo */
+html.lg.lg-refract header.top.glass,html.lg.lg-refract .side.glass,html.lg.lg-refract .btn:not(.pri),html.lg.lg-refract .icon-btn,html.lg.lg-refract .lg-thumb{
+  backdrop-filter:url(#lg-refract) blur(4px) saturate(185%)!important;
+}
+/* brillo especular arriba */
+html.lg header.top.glass,html.lg .side.glass,html.lg .btn,html.lg .icon-btn,html.lg .lg-thumb{position:relative;isolation:isolate}
+html.lg .btn::after,html.lg .icon-btn::after,html.lg .lg-thumb::after,html.lg header.top.glass::after,html.lg .side.glass::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+  background:radial-gradient(120% 90% at 50% -30%,var(--lg-gloss),transparent 55%);opacity:.9;mix-blend-mode:soft-light}
+
+/* ---- barras que flotan (navegación) ---- */
+html.lg header.top.glass{border-radius:30px;box-shadow:inset 0 1px 0 0 var(--lg-rim),inset 0 -1px 0 0 var(--lg-rim-2),inset 0 0 0 1px var(--lg-hair),var(--lg-float)!important}
+@media(min-width:761px){html.lg header.top.glass{position:sticky;top:10px;z-index:50}}
+html.lg .side.glass{box-shadow:inset 0 1px 0 0 var(--lg-rim),inset 0 -1px 0 0 var(--lg-rim-2),inset 0 0 0 1px var(--lg-hair),var(--lg-float)!important}
+
+/* ---- controles segmentados: carril sólido + selector de cristal que se desliza ---- */
+html.lg .lg-seg{position:relative;isolation:isolate}
+html.lg.lg .lg-seg.lg-seg>button,html.lg.lg .lg-seg.lg-seg>a{position:relative;z-index:1;background:transparent!important;outline:0!important;box-shadow:none!important;transition:color .25s,transform .25s var(--lg-spring)}
+html.lg .lg-seg>.lg-thumb{position:absolute;left:0;top:0;z-index:0;border-radius:999px;pointer-events:none;background:var(--lg-thumb)!important;
+  transition:transform .5s var(--lg-spring),width .5s var(--lg-spring),height .3s ease,scale .35s var(--lg-spring)}
+/* mientras se mueve es una lupa: sube por encima del texto, crece y refracta las letras que pisa */
+html.lg .lg-seg>.lg-thumb.lg-moving{z-index:3;scale:1.14 1.3;background:rgba(255,255,255,.06)!important;box-shadow:inset 0 1px 0 0 var(--lg-rim),inset 0 -1px 0 0 var(--lg-rim),inset 0 0 0 1px var(--lg-hair),0 4px 14px -4px rgba(0,0,0,.18)!important}
+html.lg.lg-refract .lg-seg>.lg-thumb.lg-moving{backdrop-filter:url(#lg-lens) saturate(160%)!important}
+html.lg header.top .lg-seg{background:transparent!important}
+html.lg .side .nav{position:relative}
+html.lg.lg .side .nav.lg-seg>button[aria-current="true"]{background:transparent!important}
+
+/* ---- botones ---- */
+html.lg .btn,html.lg .icon-btn,html.lg .teeb{transition:transform .35s var(--lg-spring),filter .2s,background .2s}
+html.lg .btn:hover,html.lg .icon-btn:hover{filter:brightness(1.04)}
+html.lg .lg-press{transform:scale(.95)!important;filter:brightness(1.12)}
+html.lg .lg-seg>.lg-press{transform:scale(.97)!important}
+/* botón principal: cristal teñido de rojo RFEG */
+html.lg .btn.pri{border:0!important;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 88%,#fff),var(--accent))!important;
+  box-shadow:inset 0 1px 0 0 rgba(255,255,255,.55),inset 0 -1px 0 0 rgba(0,0,0,.12),0 6px 18px -6px color-mix(in srgb,var(--accent) 70%,transparent)!important}
+html.lg .teeb.on{background:color-mix(in srgb,var(--accent) 14%,var(--lg-fill-2))!important}
+
+/* ---- móvil: barra de pestañas flotante abajo, como en iOS ---- */
+html.lg .lg-ic,html.lg .lg-s{display:none}
+@media(max-width:760px){
+  html.lg header.top .seg.lg-tabs{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:60;
+    display:grid!important;grid-template-columns:repeat(5,1fr);gap:0;padding:6px!important;border-radius:32px;overflow:visible!important;max-width:none;
+    background:var(--lg-fill)!important;-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur);
+    box-shadow:inset 0 1px 0 0 var(--lg-rim),inset 0 -1px 0 0 var(--lg-rim-2),inset 0 0 0 1px var(--lg-hair),var(--lg-float)!important}
+  html.lg.lg-refract header.top .seg.lg-tabs{backdrop-filter:url(#lg-refract) blur(6px) saturate(185%)}
+  html.lg .lg-tabs>button{display:flex!important;flex-direction:column;align-items:center;gap:3px;padding:7px 2px!important;font-size:10.5px!important;min-width:0}
+  html.lg .lg-tabs .lg-ic{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  html.lg .lg-tabs .lg-l{display:none}html.lg .lg-tabs .lg-s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  html.lg .lg-tabs>.lg-thumb{border-radius:24px}
+  html.lg main.page{padding-bottom:110px}
+}
+
+/* ---- accesibilidad: quien pide menos transparencia o menos movimiento ---- */
+@media (prefers-reduced-transparency:reduce){
+  html.lg header.top.glass,html.lg .side.glass,html.lg .btn:not(.pri),html.lg .icon-btn,html.lg .lg-thumb,html.lg header.top .seg.lg-tabs{background:var(--glass-strong)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+@media (prefers-reduced-motion:reduce){html.lg .lg-seg>.lg-thumb,html.lg .btn,html.lg .icon-btn{transition:none!important}html.lg .lg-seg>.lg-thumb.lg-moving{scale:1;z-index:0}}
+@media print{html.lg header.top.glass{position:static}}
+@media(max-width:760px){html.lg header.top.glass{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;isolation:auto;background:var(--glass-strong)!important}}
