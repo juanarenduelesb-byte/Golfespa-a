@@ -112,7 +112,7 @@
 
   /* ---------- marco ---------- */
   function shell(active, inner) {
-    const sel = active === "sel" || active === "comb" || active === "pair";
+    const sel = active === "sel" || active === "comb" || active === "pair" || active === "hist";
     const m = sel ? st.selPool || st.mode : st.mode;
     const sub = active === "dash" ? "/dash/detalle" : active === "dash2" ? "/dash" : active === "inf" ? "/informe" : sel ? "/" + active : "";
     return `
@@ -960,6 +960,7 @@
 
   /* ---------- selección de equipos (team.js) ---------- */
   const SEL = window.SelPages ? window.SelPages({ E, J, esc, f, fs, dShort, KPI, st, avatar, toast, first, groupOf }) : null;
+  const HIST = SEL && window.HistPage ? window.HistPage({ J, esc, avatar, st, subnav: SEL.subnav }) : null;
 
   /* ---------- informe mensual: es el mismo de la web pública (mismos datos, se actualiza solo) y solo se ve aquí ---------- */
   function renderInforme() {
@@ -977,7 +978,7 @@
       try { await api("/api/me"); st.authed = true; } catch (e) { if (e.message !== "401") renderLogin(e.message === "Failed to fetch" ? "No hay conexión con el servidor." : ""); return; }
     }
     const [, mode, sub, id] = h.split("/");
-    const selPage = sub === "sel" || sub === "comb" || sub === "pair";
+    const selPage = sub === "sel" || sub === "comb" || sub === "pair" || sub === "hist";
     st.mode = mode === "nac" ? "nac" : "ncaa";
     if (selPage) st.selPool = mode === "all" ? "all" : st.mode;
     window.scrollTo(0, 0);
@@ -988,7 +989,7 @@
     if (sub === "dash" && id === "detalle") return renderDash();
     if (sub === "dash" || sub === "dash2") { const R = window.DashPro({ E, st, players, playerStats, avatar, esc, f, fs, MODES, groupOf }); return R($app, shell, bindShell); }
     if (sub === "informe") return renderInforme();
-    if (selPage && SEL) { document.title = `Área privada · Selección`; return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
+    if (selPage && SEL) { document.title = `Área privada · Selección`; if (sub === "hist" && HIST) return HIST.render(st.selPool, $app, shell, bindShell); return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }
     return renderList();
   }
   window.addEventListener("hashchange", () => route());

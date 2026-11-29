@@ -499,7 +499,7 @@ window.SelPages = function (C) {
   }
 
   function subnav(active, pool) {
-    return `<nav class="subnav noprint"><a href="#/${pool}/sel" aria-current="${active === "sel" ? "page" : "false"}">Explorador</a><a href="#/${pool}/comb" aria-current="${active === "comb" ? "page" : "false"}">Combinaciones de equipo</a><a href="#/${pool}/pair" aria-current="${active === "pair" ? "page" : "false"}">Parejas</a></nav>`;
+    return `<nav class="subnav noprint"><a href="#/${pool}/sel" aria-current="${active === "sel" ? "page" : "false"}">Explorador</a><a href="#/${pool}/comb" aria-current="${active === "comb" ? "page" : "false"}">Combinaciones de equipo</a><a href="#/${pool}/pair" aria-current="${active === "pair" ? "page" : "false"}">Parejas</a><a href="#/${pool}/hist" aria-current="${active === "hist" ? "page" : "false"}">Torneos anteriores</a></nav>`;
   }
 
   /* ========================================================================
@@ -1026,5 +1026,5 @@ window.SelPages = function (C) {
     const pp = document.getElementById("pprint"); if (pp) pp.addEventListener("click", () => window.print());
   }
 
-  return { renderExplore, renderCombos, renderPair };
+  return { renderExplore, renderCombos, renderPair, subnav };
 };

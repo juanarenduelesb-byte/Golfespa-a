@@ -98,3 +98,39 @@ html.ui-pro .rep h2::before{content:"";display:inline-block;width:6px;height:6px
 html.ui-pro .rep p.lead{font-size:17px;line-height:1.5;letter-spacing:-.01em;color:var(--fg);max-width:80ch}
 html.ui-pro .rep .rh h1{font-size:36px;letter-spacing:-.035em}
 @media print{html.ui-pro .rep h2{font-size:16px;margin:18px 0 8px}html.ui-pro .rep p.lead{font-size:13.5px}}
+
+/* Selección · Torneos anteriores (histórico EGA) */
+html.ui-pro .av.sm{width:30px;height:30px;font-size:11px;flex:none}
+.hl{color:var(--fg);font-weight:650;text-decoration:none;border-bottom:1px solid var(--line2)}
+.hl:hover{color:var(--accent);border-color:var(--accent)}
+.hx{color:var(--fg2)}
+.wdl b{font-weight:700}.wdl .w{color:var(--good)}.wdl .h{color:var(--fg3)}.wdl .l{color:var(--bad)}
+tr.me td{background:var(--accent-soft)}
+tr.tot td{color:var(--fg2);border-top:1px solid var(--glass-edge)}
+.hlist{display:flex;flex-direction:column;gap:12px}
+details.hev{padding:0!important;overflow:hidden}
+details.hev summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:18px;padding:20px 26px}
+details.hev summary::-webkit-details-marker{display:none}
+details.hev summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--fg3);border-bottom:2px solid var(--fg3);transform:rotate(45deg);margin-left:4px;transition:transform .2s}
+details.hev[open] summary::after{transform:rotate(-135deg)}
+details.hev summary:hover .hn b{color:var(--accent)}
+.hy{font-size:30px;font-weight:760;letter-spacing:-.04em;min-width:76px;color:var(--fg)}
+.hn{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.hn b{font-size:16px;letter-spacing:-.01em}.hn span{font-size:12.5px;color:var(--fg3)}
+.hb{font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;background:var(--line);color:var(--fg);white-space:nowrap}
+.hb.gold{background:#FAC844;color:#3B2A00}.hb.mute{color:var(--fg3)}
+.hbody{padding:0 26px 24px;border-top:1px solid var(--line)}
+.hbody h4{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--accent);margin:20px 0 10px}
+.mt{border:1px solid var(--glass-edge);border-radius:16px;margin-bottom:10px;overflow:hidden}
+.mh{display:flex;align-items:center;gap:12px;padding:11px 16px;background:var(--line);flex-wrap:wrap}
+.mr{font-weight:700;font-size:13.5px}.md{font-size:12px;color:var(--fg3)}
+.ms{margin-left:auto;font-weight:700;font-size:13px;padding:3px 10px;border-radius:999px;background:var(--glass-strong)}
+.ms.w{color:var(--good)}.ms.l{color:var(--bad)}.ms.h{color:var(--fg2)}
+.gm{display:grid;grid-template-columns:88px minmax(0,1.3fr) 128px minmax(0,1fr);gap:12px;align-items:center;padding:9px 16px;border-top:1px solid var(--line);font-size:13px;border-left:3px solid transparent}
+.gm.w{border-left-color:var(--good)}.gm.l{border-left-color:var(--bad)}.gm.h{border-left-color:var(--fg3)}
+.gm.me{background:var(--accent-soft)}
+.gt{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg3);font-weight:650}
+.gr{font-weight:650;white-space:nowrap}.gr i{font-style:normal;font-size:11px;font-weight:700;margin-right:4px}
+.gm.w .gr i{color:var(--good)}.gm.l .gr i{color:var(--bad)}.gm.h .gr i{color:var(--fg3)}
+.go{color:var(--fg3)}
+@media(max-width:760px){.gm{grid-template-columns:1fr auto}.gm .gt{display:none}.gm .go{grid-column:1/-1;font-size:12px}.hy{font-size:22px;min-width:50px}details.hev summary{padding:16px 18px;gap:12px}.hbody{padding:0 16px 18px}}

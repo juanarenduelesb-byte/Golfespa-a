@@ -10,6 +10,9 @@ const MAX_DATA = 1_800_000;      // tamaño máximo del informe normalizado (byt
 const MAX_FILE = 1_400_000;      // tamaño máximo del Excel original en base64 (bytes)
 const COOKIE = "gs_ses";
 
+// Histórico de España en los Europeos por equipos (sale de pipeline/ega.py). Va dentro de la función, no como archivo público.
+import EGA from "../../lib/ega.json";
+
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -209,6 +212,7 @@ export async function onRequest(ctx) {
     const ses = await session(env, req);
     if (!ses) return json({ error: "Sesión caducada o no iniciada" }, 401);
     if (path === "/api/me") return json({ ok: true, exp: ses.exp });
+    if (path === "/api/ega" && req.method === "GET") return json(EGA);
     if (path === "/api/reports" && req.method === "GET") return await listReports(env, url);
     if (path === "/api/reports" && req.method === "POST") return await saveReport(env, req);
     let m = path.match(/^\/api\/reports\/([0-9a-f-]+)$/);
