@@ -123,7 +123,21 @@ window.CalPage = function (C) {
   }
 
   /* ---------- ficha de un torneo ---------- */
+  const REC = { buenavista: "buenavista" };
+  const tabs = (pool, ev, on) => REC[ev.course] ? `<div class="seg" aria-label="Vista del torneo" style="margin:0 0 14px"><button data-go="#/${pool}/cal/${ev.id}" aria-pressed="${on === "ficha"}">Ficha del torneo</button><button data-go="#/${pool}/cal/${ev.id}/rec" aria-pressed="${on === "rec"}">Recorrido</button></div>` : "";
+  function recView(pool, ev, $app, shell, bindShell) {
+    const K = course(ev), c = K.c, id = REC[ev.course];
+    $app.innerHTML = shell("cal", `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="#/${pool}/cal" style="margin-bottom:14px">← Calendario 2027</a>${tabs(pool, ev, "rec")}</div>
+      <section class="rec-wrap"><div class="rec-head"><div><div class="eyebrow">${esc(range(ev.a, ev.b))} 2027 · ${esc(ev.short)}</div><h2>${esc(c.l)}</h2><div class="muted">${esc(c.place)} · ${esc(c.designer)}</div></div></div><div class="rec-root"><div class="rec-loading">Cargando el recorrido…</div></div></section>`);
+    bindShell();
+    const go = () => { const root = $app.querySelector(".rec-root"); if (!root || !window.REC || !window.REC[id]) return; window.RecView(root, window.REC[id], { course: c.l, pars: c.pars, si: c.si, meters: K.tee.m, tee: teeName(K.tee.n).toLowerCase() }); };
+    if (window.REC && window.REC[id] && window.RecView) return go();
+    const load = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+    Promise.all([window.RecView ? 0 : load("rec.js"), load(`rec/${id}.js`)]).then(go).catch(() => { const r = $app.querySelector(".rec-root"); if (r) r.innerHTML = `<div class="badbox">No se ha podido cargar el recorrido.</div>`; });
+  }
+
   function detail(pool, ev, focus, $app, shell, bindShell) {
+    if (focus === "rec") return recView(pool, ev, $app, shell, bindShell);
     const K = course(ev), c = K.c;
     const rows = fit(eligible(pool, ev), K);
     const d = daysTo(ev.a);
@@ -138,7 +152,8 @@ window.CalPage = function (C) {
           <div class="fx"><div class="fs big"><b>${fmtTp(r.proj)}</b><span>previsto</span></div><div class="fadv ${r.adv >= 0.15 ? "g" : r.adv <= -0.15 ? "b" : ""}">${Math.abs(r.adv) < 0.15 ? "neutro" : `${r.adv > 0 ? "le favorece" : "le perjudica"}<b>${r.adv > 0 ? "−" : "+"}${Math.abs(r.adv).toFixed(1).replace(".", ",")}</b>`}</div></div>
         </li>`).join("")}</ol>`;
     const html = `
-      <a class="btn sm" href="#/${pool}/cal" style="margin-bottom:12px;display:inline-flex">← Calendario 2027</a>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="#/${pool}/cal" style="margin-bottom:14px">← Calendario 2027</a>${tabs(pool, ev, "ficha")}</div>
+      ${REC[ev.course] ? `<a class="recpromo" href="#/${pool}/cal/${ev.id}/rec"><span><b>Nuevo · Recorrido</b> Vuela por los 18 hoyos de ${esc(D.courses[ev.course].l)} y mira cómo se juega cada uno golpe a golpe</span><em>Ver recorrido ›</em></a>` : ""}
       <section class="card glass calhero">
         <div class="ch-l">
           <div class="eyebrow">${esc(range(ev.a, ev.b))} 2027 · ${d > 0 ? `faltan ${d} días` : d === 0 ? "empieza hoy" : "ya jugado"}</div>
@@ -208,7 +223,7 @@ window.CalPage = function (C) {
         <div class="evb">
           <div class="evt">${ev === next ? `<span class="nx">Próximo · ${d > 0 ? `en ${d} días` : "esta semana"}</span>` : ""}<b>${esc(ev.short)}</b></div>
           <div class="evs">${esc(K.c.l)} · ${esc(K.c.place.split(" · ")[0])}</div>
-          <div class="evm"><span>Par ${K.par}</span><span>${nf(K.tee.tot)} m</span><span>${esc(K.c.kind)}</span></div>
+          <div class="evm">${REC[ev.course] ? `<span class="rtag">Recorrido 3D</span>` : ""}<span>Par ${K.par}</span><span>${nf(K.tee.tot)} m</span><span>${esc(K.c.kind)}</span></div>
           <div class="evf">${blocked ? `<span class="muted">Sub-18 / sub-16: míralo con Nacional</span>` : rows.length ? `<span class="muted">Le va mejor a</span> ${rows.slice(0, 3).map(r => `<span class="pp">${avatar(r.p, r.mode, "xs")}${esc(short(r.p.n))}</span>`).join("")}` : `<span class="muted">Sin jugadoras con datos</span>`}</div>
           ${(() => { const b = rows.slice().sort((x, y) => y.adv - x.adv)[0]; return b && b.adv >= 0.15 ? `<div class="evf"><span class="muted">El campo premia el juego de</span> <span class="pp alt">${avatar(b.p, b.mode, "xs")}${esc(short(b.p.n))} <b>−${b.adv.toFixed(1).replace(".", ",")} golpes</b></span></div>` : ""; })()}
         </div><span class="go" aria-hidden="true">›</span></a>`;

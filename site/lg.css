@@ -74,4 +74,4 @@ html.lg .lg-ic,html.lg .lg-s{display:none}
 }
 @media (prefers-reduced-motion:reduce){html.lg .lg-seg>.lg-thumb,html.lg .btn,html.lg .icon-btn{transition:none!important}html.lg .lg-seg>.lg-thumb.lg-moving{scale:1;z-index:0}}
 @media print{html.lg header.top.glass{position:static}}
-@media(max-width:760px){html.lg header.top.glass{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;isolation:auto;background:var(--glass-strong)!important}}
+@media(max-width:760px){html.lg header.top.glass,html.lg.lg-refract header.top.glass{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;isolation:auto;background:var(--glass-strong)!important}}
