@@ -53,6 +53,16 @@ def main(cid, w, s, e, n, only=None):
         elif "building" in tg: out["building"].append(pts)
         elif tg.get("natural") == "coastline": out["coast"].append(pts)
     holes.sort(key=lambda h: h["n"])
+    # algunas líneas de juego están dibujadas del green al tee: se orientan para que acaben en el green
+    def dgreen(q):
+        best = 1e9
+        for P in out["green"]:
+            cx = sum(a[0] for a in P) / len(P); cy = sum(a[1] for a in P) / len(P)
+            best = min(best, math.hypot(q[0] - cx, q[1] - cy))
+        return best
+    for h in holes:
+        if out["green"] and dgreen(h["line"][0]) < dgreen(h["line"][-1]):
+            h["line"] = h["line"][::-1]; h["flip"] = True
     # solo lo que está en el campo o a su alrededor (margen de 200 m)
     gp = [q for k in ("fairway", "green", "tee", "bunker") for poly in out[k] for q in poly] + [q for h in holes for q in h["line"]]
     x0, x1 = min(q[0] for q in gp) - 200, max(q[0] for q in gp) + 200
@@ -69,7 +79,7 @@ def main(cid, w, s, e, n, only=None):
     with open(path, "w", encoding="utf-8") as f:
         f.write("/* generado por pipeline/recorrido.py · " + res["attribution"] + " */\n"
                 f"(window.REC=window.REC||{{}})[{json.dumps(cid)}]=" + json.dumps(res, separators=(",", ":")) + ";\n")
-    print(cid, len(holes), "hoyos", {k: len(v) for k, v in out.items()}, os.path.getsize(path) // 1024, "KB")
+    print(cid, len(holes), "hoyos", "girados", [h["n"] for h in holes if h.get("flip")], {k: len(v) for k, v in out.items()}, os.path.getsize(path) // 1024, "KB")
 
 if __name__ == "__main__":
     main(sys.argv[1], *map(float, sys.argv[2:6]), *(sys.argv[6:7]))
