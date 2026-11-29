@@ -5,11 +5,9 @@
     var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/tema-rfeg.css";
     document.head.appendChild(l);
     localStorage.removeItem("esp-tema");
-    /* vista previa de la capa premium del área privada: ?diseno=pro la activa en este navegador, ?diseno=actual la quita */
-    var q = new URLSearchParams(location.search).get("diseno");
-    if (q === "pro") localStorage.setItem("esp-ui", "pro");
-    if (q === "actual") localStorage.removeItem("esp-ui");
-    if (location.pathname.indexOf("/privado") === 0 && localStorage.getItem("esp-ui") === "pro") {
+    /* capa premium del área privada (antes vista previa ?diseno=pro; ya es la de siempre) */
+    localStorage.removeItem("esp-ui");
+    if (location.pathname.indexOf("/privado") === 0) {
       document.documentElement.classList.add("ui-pro");
       var u = document.createElement("link"); u.rel = "stylesheet"; u.href = "/privado/pro-ui.css";
       document.head.appendChild(u);

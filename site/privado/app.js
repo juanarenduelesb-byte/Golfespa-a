@@ -707,7 +707,7 @@
       ${KPI("Scrambling", f(m.scr, 1) + "%", `${Math.round(m.scrC[0])} de ${m.scrC[1]}`)}
       ${KPI("Putts / vuelta", f(m.putts, 1), m.threep != null ? `${f(m.threep, 2)} 3-putts` : "")}
     </div>`);
-    sec.push(`<h2>Resumen</h2>${a.summary.map(x => `<p>${esc(x)}</p>`).join("")}`);
+    sec.push(`<h2>Resumen</h2>${a.summary.map((x, i) => `<p${i ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}`);
     sec.push(`<div class="cols3" style="margin-top:12px">
       <div class="box g"><h4>Fortalezas</h4>${a.strengths.length ? `<ul>${a.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="muted">Ninguna estadística por encima de la media LPGA todavía.</p>`}</div>
       <div class="box b"><h4>Áreas de mejora</h4>${a.weaknesses.length ? `<ul>${a.weaknesses.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="muted">Ninguna estadística claramente por debajo de la media LPGA.</p>`}</div>
