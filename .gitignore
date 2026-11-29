@@ -4,3 +4,4 @@ node_modules/
 *.pdf
 .wrangler/
 .cache/
+lib/rivales.json
