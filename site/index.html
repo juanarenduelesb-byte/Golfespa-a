@@ -124,8 +124,9 @@ button.chip{border:0;font-family:inherit}
 .under{color:var(--under)} .over{color:var(--fg2)} .even{color:var(--fg)}
 .countdown{font-family:var(--font-display);font-size:42px;font-weight:700;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
 .upnext{display:flex;flex-direction:column;gap:2px;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
-.upnext div{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:5px 0}
-.upnext span:last-child{color:var(--fg3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.upnext>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;padding:5px 0}
+.upnext>div>span:first-child{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.upnext>div>span:last-child{flex:none;color:var(--fg3);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .empty{color:var(--fg2);font-size:13.5px;padding:6px 0}
 
 .chart svg{display:block;width:100%;height:auto}
