@@ -1,8 +1,8 @@
 {
  "diario": {
-  "let_indice": "2026-12-01",
-  "ranking_sub18": "2026-12-01",
-  "wagr_torneos": "2026-12-01"
+  "let_indice": "2026-12-02",
+  "ranking_sub18": "2026-12-02",
+  "wagr_torneos": "2026-12-02"
  },
  "escuelas": {
   "aca": "3900",
@@ -29,12 +29,6 @@
   "vft": "3402"
  },
  "let_idx": {
-  "2026/1216": {
-   "a": "2026-10-29",
-   "b": "2026-11-01",
-   "loc": "Sunrise Golf and Country Club · Taoyuan · Chinese Taipei",
-   "n": "Wistron Ladies Open"
-  },
   "2026/1918": {
    "a": "2026-11-26",
    "b": "2026-11-29",
