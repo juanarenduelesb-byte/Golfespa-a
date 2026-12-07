@@ -511,6 +511,49 @@ def let_name(ev, code, y):
     return f"{n} (LET)" if "LET" not in n else n
 
 
+def run_manual(cfg, pls, auto):
+    """Torneos apuntados a mano en fuentes.json («manual») para jugadoras concretas, cuando se sabe que juegan pero
+    la fuente aún no lo publica (p. ej. la Escuela del LET antes de que salgan las listas). En cuanto la web detecta
+    sola un torneo para esa jugadora en las mismas fechas, la entrada manual se quita para no duplicarla."""
+    byid = {(p["mode"], p["id"]): p for p in pls}
+    for m in cfg.get("manual", []):
+        a, b = d(m["a"]), d(m["b"])
+        rec = {"id": m["id"], "n": m["n"], "a": m["a"], "b": m["b"], "loc": m.get("loc", ""), "fmt": "stroke", "ind": True,
+               "src": m.get("src", ""), "det": True, "manual": True}
+        for key in m["pids"]:
+            mode, pid = key.split(":")
+            p = byid.get((mode, pid))
+            if not p:
+                auto["errores"].append(f"Manual {m['id']}: no encuentro {key}")
+                continue
+            lst = auto["ev"]["ncaa"].setdefault(p["u"], []) if mode == "ncaa" else auto["ev"]["nac"]
+            ins = auto.setdefault("inscr", {}).setdefault(mode, {}).setdefault(pid, [])
+            dup = any(x["id"] != m["id"] and not x.get("manual") and pid in x.get("only", [pid]) and x["id"] in ins
+                      and abs((d(x["a"]) - a).days) <= 2 for x in lst)
+            cur = next((x for x in lst if x["id"] == m["id"]), None)
+            if dup or TODAY > b + timedelta(days=3):
+                # ya lo ha detectado la fuente (o pasó hace días): fuera la entrada manual de esta jugadora
+                if cur and mode == "ncaa" and pid in cur.get("only", []):
+                    cur["only"].remove(pid)
+                    if not cur["only"]:
+                        lst.remove(cur)
+                if m["id"] in ins and dup:
+                    ins.remove(m["id"])
+                continue
+            if mode == "ncaa":
+                if not cur:
+                    cur = dict(rec, only=[])
+                    lst.append(cur)
+                cur.update({k: v for k, v in rec.items() if k != "id"})
+                if pid not in cur["only"]:
+                    cur["only"].append(pid)
+            elif not cur:
+                lst.append(dict(rec))
+            if m["id"] not in ins:
+                ins.append(m["id"])
+                log(f"Manual: {p['n']} en {m['n']} ({m['a']})")
+
+
 def run_let_scan(cfg, pls, auto, estado):
     """Cualquier torneo del LET o de su Escuela en el que esté inscrita una de nuestras jugadoras aparece solo
     en su calendario (como «Próximo») y luego con su resultado, sin apuntarlo a mano."""
@@ -967,6 +1010,7 @@ def main():
     for name, fn in [("Clippd", lambda: run_clippd(cfg, pls, sched, auto, estado)),
                      ("LET", lambda: run_let(cfg, pls, auto)),
                      ("LET torneos", lambda: run_let_scan(cfg, pls, auto, estado)),
+                     ("Torneos a mano", lambda: run_manual(cfg, pls, auto)),
                      ("WAGR", lambda: run_wagr(pls, auto)),
                      ("RFEG", lambda: run_lgs(cfg, pls, auto)),
                      ("RFEG torneos", lambda: run_rfeg_scan(pls, auto, estado)),

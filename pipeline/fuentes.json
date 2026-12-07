@@ -48,5 +48,20 @@
    "url": "https://mitarjeta.golf/torneos/clasificacion/394",
    "note": "2.ª categoría (clasificación conjunta)"
   }
+ ],
+ "manual": [
+  {
+   "id": "lqs26pq",
+   "n": "Escuela del LET (Lalla Aicha Q-School) · Fase previa 2026",
+   "a": "2026-12-10",
+   "b": "2026-12-12",
+   "loc": "Marrakech, Marruecos · campo por confirmar (Noria, Montgomerie, Samanah o Akenza)",
+   "src": "https://ladieseuropeantour.com/tourschool?id=2026",
+   "pids": [
+    "ncaa:cfg",
+    "ncaa:aca"
+   ],
+   "nota": "Apuntado a mano el 7/12/2026 a petición de Juan. Si pasan, la final es del 16 al 20 de diciembre en Al Maaden y Royal Golf Marrakech; la web la detecta sola cuando el LET publique las listas."
+  }
  ]
 }
