@@ -32,8 +32,38 @@
   "2026/1918": {
    "a": "2026-11-26",
    "b": "2026-11-29",
-   "loc": "La Cala Resort (Campo Europa Course) · Mijas, Malaga · Spain",
+   "loc": "La Cala Resort (Campo Europa Course) · Mijas, Malaga · España",
    "n": "Andalucia Costa del Sol Open de Espana"
+  },
+  "2026/QA23": {
+   "a": "2026-11-18",
+   "b": "2026-11-20",
+   "loc": "Lotus Valley Golf Resort · Bangkok · Tailandia",
+   "n": "Pre Qualifier Asia"
+  },
+  "2026/QA24": {
+   "a": "2026-12-10",
+   "b": "2026-12-12",
+   "loc": "The Montgomerie Marrakech · Marrakech · Marruecos",
+   "n": "PQ The Montgomerie Marrakech Lalla Aicha QS"
+  },
+  "2026/QD24": {
+   "a": "2026-12-10",
+   "b": "2026-12-12",
+   "loc": "Noria Golf Club · Marrakech · Marruecos",
+   "n": "PQ Noria - Lalla Aicha QS"
+  },
+  "2026/QE24": {
+   "a": "2026-12-10",
+   "b": "2026-12-12",
+   "loc": "Samanah Golf by Nicklaus · Marrakech · Marruecos",
+   "n": "PQ Samanah - Lalla Aicha QS"
+  },
+  "2026/QF24": {
+   "a": "2026-12-10",
+   "b": "2026-12-12",
+   "loc": "Akenza Golf Resort · Marrakech · Marruecos",
+   "n": "PQ Akenza - Lalla Aicha QS"
   }
  },
  "repaso_equipos": "2026-11-28",

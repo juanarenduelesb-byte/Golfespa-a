@@ -453,7 +453,11 @@ def let_same(full_name, e):
     una profesional solo cuenta si coincide el nombre completo."""
     if (e.get("nationality") or "") != "ESP":
         return False
-    return strict_person(full_name, e.get("name", ""), full=(e.get("pro_ind") or "") == "Pro")
+    # «name» viene cortado a 30 letras («Cayetana Fernandez Garcia-Pogg»): mejor nombre + apellidos por separado.
+    parts = [e.get(k) or "" for k in ("forename", "forename_2", "surname")]
+    name = " ".join(p for p in parts if p) if parts[0] and parts[2] else e.get("name", "")
+    full = (e.get("pro_ind") or "") == "Pro"
+    return strict_person(full_name, name, full=full) or strict_person(full_name, e.get("name", ""), full=full)
 
 
 def let_dates(s):
@@ -469,6 +473,12 @@ def let_dates(s):
     return a.isoformat(), b.isoformat()
 
 
+try:
+    PAISES_ES = json.loads((Path(__file__).parent / "paises_es.json").read_text(encoding="utf-8"))
+except Exception:
+    PAISES_ES = {}
+
+
 def let_index(estado):
     """Una vez al día: qué torneos tiene publicados el servicio de datos del LET (también la Escuela,
     con códigos tipo QB25). Así no hay que apuntarlos a mano en fuentes.json."""
@@ -478,7 +488,7 @@ def let_index(estado):
     for y in sorted(years):
         yy = y % 100
         codes = [str(i) for i in list(range(1000, 1300)) + list(range(1700, 2300))]
-        codes += [f"Q{c}{n:02d}" for c in "ABCDEFGH" for n in (yy - 1, yy)]
+        codes += [f"Q{c}{n:02d}" for c in "ABCDEFGH" for n in range(yy - 3, yy + 1)]  # la Escuela 2026 salió como QA24…QF24
         jobs += [(y, c) for c in codes]
 
     def one(job):
@@ -495,7 +505,9 @@ def let_index(estado):
             ab = let_dates(D.get("tourn_dates", ""))
             if not ab or date.fromisoformat(ab[1]) < TODAY - timedelta(days=keep):
                 continue
-            loc = " · ".join(x for x in [D.get("course_name", ""), D.get("course_city", ""), D.get("course_country", "")] if x)
+            pais = D.get("course_country", "")
+            pais = PAISES_ES.get(pais, pais)
+            loc = " · ".join(x for x in [D.get("course_name", ""), D.get("course_city", ""), pais] if x)
             idx[f"{y}/{c}"] = {"n": (D.get("full_name") or D.get("short_name") or "").strip(), "a": ab[0], "b": ab[1], "loc": loc}
     estado["let_idx"] = idx
     log(f"LET: {len(idx)} torneos publicados en el último mes o por venir")
