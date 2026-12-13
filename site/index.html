@@ -109,6 +109,33 @@ button.chip{border:0;font-family:inherit}
 .usmap .us-lines{fill:none;stroke:var(--bg,#fff);stroke-width:.55;opacity:.9}
 .usmap .us-dot{fill:#c8102e}.usmap .us-ring{fill:none;stroke:#c8102e;stroke-width:1.6}
 .usmap-box{max-width:520px;margin:4px auto 0}
+.mapx-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}.mapx-top h3{margin:0}
+.mapx-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(260px,1fr);gap:18px;align-items:start}
+.mapx-box{border-radius:14px;background:color-mix(in srgb,var(--fg) 3%,transparent);padding:6px;overflow:hidden}
+.mapx .mapx-pt{cursor:pointer;outline:none}.mapx .hit{fill:transparent}
+.mapx .dot{fill:#c8102e;stroke:var(--card,#fff);stroke-width:.5;transition:fill .15s}.mapx .mapx-pt:hover .dot,.mapx .mapx-pt:focus-visible .dot{fill:#9e0b22}
+.mapx .halo{fill:none;stroke:#c8102e;stroke-width:.7;opacity:.6}.mapx .mapx-pt.on .dot{fill:#9e0b22}
+.mapx text{fill:#fff;font-weight:700;text-anchor:middle;pointer-events:none;font-family:inherit}
+.mapx .mapx-lab{fill:var(--fg);text-anchor:start;font-weight:600;paint-order:stroke;stroke:var(--bg,#fff);stroke-width:.35em;stroke-linejoin:round}.mapx .mapx-lab.on{fill:#c8102e}
+.mapx-panel{min-width:0}.mapx-hint{display:flex;flex-direction:column;gap:3px;margin:2px 2px 10px;font-size:13px;color:var(--fg2)}.mapx-hint b{color:var(--fg);font-size:14px}
+.mapx-unis{display:flex;flex-direction:column;gap:2px;max-height:420px;overflow-y:auto}
+.mapx-uni,.mapx-pl{all:unset;box-sizing:border-box;cursor:pointer;display:grid;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;width:100%}
+.mapx-uni{grid-template-columns:22px minmax(0,1fr) auto}.mapx-pl{grid-template-columns:46px minmax(0,1fr) auto 12px;padding:9px 10px}
+.mapx-uni:hover,.mapx-pl:hover,.mapx-uni:focus-visible,.mapx-pl:focus-visible{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.mapx-uni b,.mapx-pl b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mapx-uni small,.mapx-pl small{display:block;font-size:12px;color:var(--fg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mapx-n{min-width:24px;height:24px;border-radius:999px;background:#c8102e;color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;padding:0 6px}
+.mapx-head{display:flex;align-items:center;gap:12px;padding:2px 4px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}.mapx-head h4{margin:0;font-size:17px}.mapx-head small{color:var(--fg3);font-size:12.5px}
+.mapx-wagr{font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums;white-space:nowrap}.mapx-go{color:var(--fg3);font-size:20px;line-height:1}
+.mapx-btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;color:var(--fg);background:color-mix(in srgb,var(--fg) 7%,transparent);border:1px solid var(--line);white-space:nowrap}.mapx-btn:hover{background:color-mix(in srgb,var(--fg) 11%,transparent)}.mapx-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.mapx-btn.pri{background:#c8102e;border-color:#c8102e;color:#fff}.mapx-btn.pri:hover{background:#a80d26}
+.mapx-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mapx-zone{margin-bottom:8px}.mapx-head.sm{padding:6px 4px 6px;margin-bottom:2px}.mapx-head.sm b{display:block;font-size:14.5px}
+.mapx .clu .dot{fill:#7a0a1c}.mapx .leg{stroke:#c8102e;stroke-width:1;vector-effect:non-scaling-stroke;opacity:.55}.mapx .org{fill:#c8102e;opacity:.55}
+.mapx-full{position:fixed;inset:12px;z-index:80;overflow:auto;margin:0!important;background:var(--bg)!important}
+.mapx-full .mapx-grid{grid-template-columns:minmax(0,2.2fr) minmax(280px,1fr)}.mapx-full .mapx-unis{max-height:none}
+html.mapx-lock{overflow:hidden}
+@media(max-width:560px){.mapx-top h3 small{display:none}.mapx-box{margin:0 -6px}}
+@media(max-width:900px){.mapx-grid,.mapx-full .mapx-grid{grid-template-columns:minmax(0,1fr)}.mapx-unis{max-height:none}}
+
 .rg-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 12px}
 .rg-kpis>div{padding:10px 12px;border-radius:12px;background:var(--glass-strong);min-width:0}
 .rg-kpis b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
@@ -750,17 +777,17 @@ let cur=null, tab="resumen", view="overview", calMonth=null, repMonth=null, rank
 const favs=new Set();
 /* Grupo de trabajo nacional 2027 del Comité Femenino: salen marcadas como favoritas (una vez; luego cada uno las cambia) */
 const GT27=["e03","e01","e05","e10","e23","e02","e06","e08","e21","e11","e09","e04"];
-function loadState(){cur=P[0]?P[0].id:null;tab="resumen";view="overview";calMonth=null;repMonth=null;favFilter=false;favs.clear();try{const s=localStorage.getItem(MODES[MODE].k);if(s){const o=JSON.parse(s);if(P.some(p=>p.id===o.cur))cur=o.cur;if(o.tab)tab=o.tab;if(["live","overview","calendar","report","ranking","player"].includes(o.view))view=o.view;if(typeof o.calMonth==="number")calMonth=o.calMonth;if(typeof o.repMonth==="number")repMonth=o.repMonth;if(Array.isArray(o.favs)&&o.favs.length>0){o.favs.forEach(id=>favs.add(id));if(o.favFilter)favFilter=true;}if(MODE==="nac"&&!o.gt27)GT27.forEach(id=>favs.add(id));}else if(MODE==="nac")GT27.forEach(id=>favs.add(id));}catch(e){}if(EMBED)view="report";else if(view==="report")view="overview";}
+function loadState(){cur=P[0]?P[0].id:null;tab="resumen";view="overview";calMonth=null;repMonth=null;favFilter=false;favs.clear();try{const s=localStorage.getItem(MODES[MODE].k);if(s){const o=JSON.parse(s);if(P.some(p=>p.id===o.cur))cur=o.cur;if(o.tab)tab=o.tab;if(["live","overview","calendar","report","ranking","mapa","player"].includes(o.view))view=o.view;if(typeof o.calMonth==="number")calMonth=o.calMonth;if(typeof o.repMonth==="number")repMonth=o.repMonth;if(Array.isArray(o.favs)&&o.favs.length>0){o.favs.forEach(id=>favs.add(id));if(o.favFilter)favFilter=true;}if(MODE==="nac"&&!o.gt27)GT27.forEach(id=>favs.add(id));}else if(MODE==="nac")GT27.forEach(id=>favs.add(id));}catch(e){}if(EMBED)view="report";else if(view==="report")view="overview";}
 loadState();
 const save=()=>{try{localStorage.setItem(MODES[MODE].k,JSON.stringify({cur,tab,view,calMonth,repMonth,playersCollapsed,favs:[...favs],favFilter,gt27:MODE==="nac"?1:undefined}));}catch(e){}};
 const hoy=`${today.getDate()} ${MES[today.getMonth()]}`;
 
 /* ---------- SIDEBAR ---------- */
 const listEl=document.getElementById("list"), navEl=document.getElementById("nav"), q=document.getElementById("q");
-const ICON={grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>',live:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>',bars:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V10M12 21V4M19 21V14"/></svg>',doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20z"/><path d="M14 2.5V7h4M9 13h6M9 17h6"/></svg>'};
-const NAVV=[["live","En vivo","Marcadores en directo",ICON.live],["overview","Panel general","Resumen general",ICON.grid],["calendar","Calendario","Torneos por fecha",ICON.cal],["report","Informe","Resumen mensual",ICON.doc],["ranking","Clasificación","Ranking interno",ICON.bars]].filter(x=>EMBED||x[0]!=="report");
+const ICON={grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>',live:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>',map:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',bars:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V10M12 21V4M19 21V14"/></svg>',doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20z"/><path d="M14 2.5V7h4M9 13h6M9 17h6"/></svg>'};
+const NAVV=[["live","En vivo","Marcadores en directo",ICON.live],["overview","Panel general","Resumen general",ICON.grid],["calendar","Calendario","Torneos por fecha",ICON.cal],["report","Informe","Resumen mensual",ICON.doc],["ranking","Clasificación","Ranking interno",ICON.bars],["mapa","Mapa","Universidades en EE. UU.",ICON.map]].filter(x=>EMBED||x[0]!=="report");
 function renderNav(){
-  navEl.replaceChildren(...NAVV.map(([k,t,s,ic])=>{
+  navEl.replaceChildren(...NAVV.filter(x=>x[0]!=="mapa"||(!isNac()&&!EMBED&&window.USMAP)).map(([k,t,s,ic])=>{
     const icn=h("span",{class:"ic"});icn.innerHTML=ic;
     return h("button",{"aria-current":view===k?"true":"false",onclick:()=>{view=k;save();renderList();renderMain();document.getElementById("main").scrollIntoView({block:"start",behavior:"smooth"});}},
       icn,h("span",{style:"min-width:0"},h("span",{text:t}),h("small",{text:s})));
@@ -932,7 +959,78 @@ function renderMain(){
   if(view==="calendar") return renderCalendarAll();
   if(view==="report") return renderReport();
   if(view==="ranking") return renderRanking();
+  if(view==="mapa"){if(!isNac()&&window.USMAP)return renderMapa();view="overview";return renderOverview();}
   renderPlayer();
+}
+/* ---------- MAPA DE UNIVERSIDADES (NCAA) ---------- */
+let mapSel=null,mapZoom=0,mapFull=false,mapFoc=null;
+function renderMapa(){
+  const D=USMAP.data,by={};
+  P.forEach(p=>{const k=USMAP.key(p.u);if(k)(by[k]=by[k]||[]).push(p);});
+  const ks=Object.keys(by).sort((a,b)=>by[b].length-by[a].length||D.u[a].n.localeCompare(D.u[b].n));
+  if(mapSel&&!by[mapSel]){mapSel=null;mapZoom=0;}
+  const sn=k=>(U[k]&&U[k].s)||D.u[k].n, cnt=g=>g.reduce((t,k)=>t+by[k].length,0);
+  /* tamaños en píxeles de pantalla: iguales en móvil y en ordenador */
+  const bw=()=>Math.max(280,box.clientWidth||600), rpx=n=>(bw()<500?7:6.5)+2.6*Math.sqrt(n), ppu0=()=>bw()/D.w;
+  const box=h("div",{class:"mapx-box"}),panel=h("div",{class:"mapx-panel"});
+  let vb=[0,0,D.w,D.h],anim=0;
+  /* zoom: al acercarse, el factor crece hasta que se separan los puntos que estaban juntos */
+  const zoomOn=(x,y,f)=>{f=Math.max(2.6,Math.min(f||2.6,6));const w=D.w/f,hh=D.h/f;return[Math.max(0,Math.min(D.w-w,x-w/2)),Math.max(0,Math.min(D.h-hh,y-hh/2)),w,hh];};
+  const target=()=>{if(!mapZoom)return[0,0,D.w,D.h];if(mapFoc)return zoomOn(mapFoc.x,mapFoc.y,mapFoc.f);const q=D.u[mapSel];return zoomOn(q.x,q.y,2.6);};
+  const clusters=ppu=>{const out=[];ks.forEach(k=>{const q=D.u[k],c=out.find(g=>g.some(j=>Math.hypot(D.u[j].x-q.x,D.u[j].y-q.y)*ppu<rpx(by[j].length)+rpx(by[k].length)+5));if(c)c.push(k);else out.push([k]);});return out;};
+  /* encuadre de un grupo de universidades cercanas: que quepan todas con margen */
+  const focusOf=g=>{const xs=g.map(k=>D.u[k].x),ys=g.map(k=>D.u[k].y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    return{x:(x0+x1)/2,y:(y0+y1)/2,f:Math.min(D.w/((x1-x0)*1.9+1e-6),D.h/((y1-y0)*1.9+1e-6),6)};};
+  let cl=[];
+  const draw=()=>{
+    const sc=vb[2]/D.w,ppu=bw()/vb[2],u1=1/ppu,items=[];
+    /* grupos que siguen juntos: si son los que se están mirando de cerca, se abren en abanico; si no, un solo punto con el total */
+    clusters(ppu).forEach(g=>{if(g.length===1){const q=D.u[g[0]];items.push({g,x:q.x,y:q.y});return;}
+      const cx=g.reduce((t,k)=>t+D.u[k].x,0)/g.length,cy=g.reduce((t,k)=>t+D.u[k].y,0)/g.length;
+      if(mapZoom&&mapFoc&&g.every(k=>mapFoc.g.includes(k))){const rm=Math.max(...g.map(k=>rpx(by[k].length))),R=(rm+4)/Math.sin(Math.PI/Math.max(2,g.length))*u1;
+        g.forEach((k,i)=>{const an=-Math.PI/2+i*2*Math.PI/g.length;items.push({g:[k],x:cx+R*Math.cos(an),y:cy+R*Math.sin(an),ox:D.u[k].x,oy:D.u[k].y});});}
+      else items.push({g,x:cx,y:cy});});
+    cl=items.map(it=>it.g);
+    const pts=items.map((it,i)=>{const g=it.g,n=cnt(g),on=g.includes(mapSel)&&g.length===1,many=g.length>1,r=rpx(n)*u1*(on?1.2:1),
+      nm=many?g.map(sn).join(", "):D.u[g[0]].n,lbl=`${nm}: ${n} ${n>1?"jugadoras":"jugadora"}${many?" (toca para acercar)":""}`;
+      return `${it.ox!=null?`<line x1="${it.ox}" y1="${it.oy}" x2="${it.x}" y2="${it.y}" class="leg"/><circle cx="${it.ox}" cy="${it.oy}" r="${(2*u1).toFixed(2)}" class="org"/>`:""}<g class="mapx-pt${on?" on":""}${many?" clu":""}" data-i="${i}" tabindex="0" role="button" aria-label="${lbl}"><title>${lbl}</title><circle cx="${it.x}" cy="${it.y}" r="${(r+4*u1).toFixed(2)}" class="hit"/>${on||many?`<circle cx="${it.x}" cy="${it.y}" r="${(r+4*u1).toFixed(2)}" class="halo"/>`:""}<circle cx="${it.x}" cy="${it.y}" r="${r.toFixed(2)}" class="dot"/>${n>1?`<text x="${it.x}" y="${it.y}" dy=".35em" font-size="${(r*1.15).toFixed(2)}">${n}</text>`:""}</g>`;}).join("");
+    let labs="";
+    if(sc<.6){const fs=(bw()<500?12:13.5)*u1,used=[];items.filter(it=>it.g.length===1).sort((a,b)=>a.y-b.y).forEach(it=>{const k=it.g[0];if(it.x<vb[0]||it.x>vb[0]+vb[2]||it.y<vb[1]||it.y>vb[1]+vb[3])return;const t=sn(k),w=t.length*fs*.56,r=rpx(by[k].length)*u1;let x=it.x+r+4*u1,y=it.y;if(x+w>vb[0]+vb[2])x=it.x-w-r-4*u1;
+      for(let i=0;i<8&&used.some(b=>x<b[0]+b[2]&&x+w>b[0]&&Math.abs(y-b[1])<fs*1.05);i++)y+=fs*1.1;used.push([x,y,w]);
+      labs+=`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" dy=".35em" font-size="${fs.toFixed(2)}" class="mapx-lab${k===mapSel?" on":""}">${t}</text>`;});}
+    box.innerHTML=`<svg class="usmap mapx" viewBox="${vb.map(v=>v.toFixed(2)).join(" ")}" role="img" aria-label="Mapa de EE. UU. con las universidades de las españolas"><path d="${D.outline}" class="us-land" vector-effect="non-scaling-stroke"/><path d="${D.states}" class="us-lines" vector-effect="non-scaling-stroke"/>${pts}${labs}</svg>`;
+  };
+  const go=()=>{const a=vb.slice(),b=target(),t0=performance.now();cancelAnimationFrame(anim);
+    const st=t=>{const k=Math.min(1,(t-t0)/450),e=1-Math.pow(1-k,3);vb=a.map((v,i)=>v+(b[i]-v)*e);draw();if(k<1)anim=requestAnimationFrame(st);};
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches){vb=b;draw();}else anim=requestAnimationFrame(st);};
+  const pick=i=>{const g=cl[i];if(!g)return;
+    if(g.length>1){mapSel=null;mapFoc=focusOf(g);mapFoc.g=g;mapZoom=1;}
+    else if(g[0]===mapSel){if(mapZoom&&!mapFoc)mapZoom=0;else{mapFoc=null;mapZoom=1;}}
+    else{mapSel=g[0];if(mapFoc&&mapZoom&&!mapFoc.g.includes(mapSel)){mapFoc=null;mapZoom=0;}}
+    fill();go();};
+  const reset=()=>{mapSel=null;mapFoc=null;mapZoom=0;fill();go();};
+  box.addEventListener("click",e=>{const g=e.target.closest(".mapx-pt");if(g)pick(+g.dataset.i);else if(mapZoom)reset();});
+  box.addEventListener("keydown",e=>{const g=e.target.closest(".mapx-pt");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pick(+g.dataset.i);}});
+  const pRow=p=>h("button",{class:"mapx-pl",type:"button",onclick:()=>{mapFull=false;document.documentElement.classList.remove("mapx-lock");jump(p.id);}},avatarEl(p,46),
+    h("span",{style:"min-width:0"},h("b",{text:p.n}),h("small",{text:[p.cls,p.home].filter(Boolean).join(" · ")})),
+    h("span",{class:"mapx-wagr",text:p.wagr?"WAGR #"+p.wagr:""}),h("span",{class:"mapx-go","aria-hidden":"true",text:"›"}));
+  const uniHead=(k,big)=>{const u=U[k]||{},L=by[k];return h("div",{class:"mapx-head"+(big?"":" sm")},u.n?crest(k,big?40:26):"",h("div",{style:"min-width:0"},h(big?"h4":"b",{text:D.u[k].n}),h("small",{text:[u.conf?"Conferencia "+u.conf:"",`${L.length} ${L.length>1?"españolas":"española"}`].filter(Boolean).join(" · ")})));};
+  const plist=k=>h("div",{class:"mapx-list"},...by[k].slice().sort((a,b)=>(a.wagr||9999)-(b.wagr||9999)).map(pRow));
+  const allBtn=()=>h("button",{class:"mapx-btn",type:"button",onclick:reset},"Ver todas las universidades");
+  function fill(){
+    if(mapSel){panel.replaceChildren(uniHead(mapSel,true),plist(mapSel),h("div",{class:"mapx-acts"},h("button",{class:"mapx-btn",type:"button",onclick:()=>{if(mapZoom){mapZoom=0;mapFoc=null;}else{mapFoc=null;mapZoom=1;}fill();go();}},mapZoom?"Alejar el mapa":"Acercar el mapa"),allBtn()));return;}
+    if(mapFoc&&mapZoom){const g=mapFoc.g;panel.replaceChildren(h("div",{class:"mapx-hint"},h("b",{text:`${g.length} universidades muy cerca`}),h("span",{text:"Toca una en el mapa o aquí para ver solo esa."})),...g.map(k=>h("div",{class:"mapx-zone"},uniHead(k,false),plist(k))),h("div",{class:"mapx-acts"},allBtn()));return;}
+    panel.replaceChildren(h("div",{class:"mapx-hint"},h("b",{text:`${P.length} españolas en ${ks.length} universidades`}),h("span",{text:"Toca un punto para ver quién estudia allí y vuelve a tocarlo para acercarte. Los puntos con número juntan varias universidades cercanas: al tocarlos, el mapa se acerca."})),
+      h("div",{class:"mapx-unis"},...ks.map(k=>h("button",{type:"button",class:"mapx-uni",onclick:()=>{mapSel=k;mapFoc=null;mapZoom=0;fill();go();}},U[k]?crest(k,22):"",h("span",{style:"min-width:0"},h("b",{text:sn(k)}),h("small",{text:by[k].map(p=>p.n.split(" ")[0]).join(", ")})),h("span",{class:"mapx-n",text:by[k].length})))));
+  }
+  const full=h("button",{class:"mapx-btn pri",type:"button",onclick:()=>{mapFull=!mapFull;card.classList.toggle("mapx-full",mapFull);document.documentElement.classList.toggle("mapx-lock",mapFull);full.textContent=mapFull?"Cerrar":"Pantalla completa";}},mapFull?"Cerrar":"Pantalla completa");
+  const card=h("section",{class:"card glass mapx-card fade"+(mapFull?" mapx-full":"")},h("div",{class:"mapx-top"},h("h3",{},"Dónde estudian",h("small",{text:"Españolas en la NCAA · temporada "+MODES[MODE].sea})),full),h("div",{class:"mapx-grid"},box,panel));
+  document.onkeydown=e=>{if(e.key==="Escape"&&mapFull&&document.body.contains(card))full.click();};
+  if(mapFull)document.documentElement.classList.add("mapx-lock");
+  vb=target();draw();fill();
+  requestAnimationFrame(()=>{draw();});
+  {let rt=0;const ro=new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{if(document.body.contains(box)){vb=target();draw();}else ro.disconnect();},80);});ro.observe(box);}
+  main.replaceChildren(globalHeader("Mapa de universidades","Dónde estudia cada española que seguimos en la NCAA"),card);
 }
 function renderPlayer(){
   const p=P.find(x=>x.id===cur), u=U[p.u], st=stats(p);
@@ -1058,7 +1156,7 @@ function perfil(root,p,st){
   const facts=isNac()?[["Categoría 2026",catP(p)],["Año de nacimiento",p.by?String(p.by):"Por confirmar"],["Hándicap",fmtH(p.hcp)+(p.hcpd?" ("+p.hcpd+")":"")],p.club?["Club",p.club]:null,p.fed?["Federación",p.fed]:null].filter(Boolean):[["Universidad",u.n],["Conferencia",u.conf],["Curso 2026-27",p.cls],["Procedencia",p.home],p.dob?["Fecha de nacimiento",p.dob]:null,p.fed?["Federación",p.fed]:null,p.pad?["Padres",p.pad]:null,p.coach?["Entrenador",p.coach]:null,["Ranking WAGR",`#${p.wagr} (lista de octubre)`],p.major?["Estudios",p.major]:null].filter(Boolean);
   const g=h("div",{class:"grid two"});
   g.append(h("section",{class:"card glass"},h("h3",{text:"Ficha"}),PHOTOS[p.id]?h("img",{class:"pphoto",src:PHOTOS[p.id],alt:p.n}):null,h("div",{class:"facts"},...facts.map(([k,v])=>h("div",{class:"fact"},h("div",{class:"lbl",text:k}),h("div",{class:"v",text:v}))))));
-  if(!isNac()&&window.USMAP&&USMAP.key(p.u)){const mp=h("section",{class:"card glass usmap-card"},h("h3",{},"Dónde estudia",h("small",{text:u.n})));const box=h("div",{class:"usmap-box"});box.innerHTML=USMAP.svg(p.u,{all:true});mp.append(box,h("p",{class:"note",style:"margin:8px 2px 0",text:"El punto rojo es su universidad; los grises, las del resto de españolas que seguimos en la NCAA."}));g.append(mp);}
+  if(!isNac()&&window.USMAP&&USMAP.key(p.u)){const mp=h("section",{class:"card glass usmap-card"},h("h3",{},"Dónde estudia",h("small",{text:u.n})));const box=h("div",{class:"usmap-box"});box.innerHTML=USMAP.svg(p.u,{all:true});mp.append(box,h("p",{class:"note",style:"margin:8px 2px 0",text:"El punto rojo es su universidad; los grises, las del resto de españolas que seguimos en la NCAA."}),h("button",{class:"mapx-btn",type:"button",style:"margin-top:10px",onclick:()=>{mapSel=USMAP.key(p.u);mapFoc=null;mapZoom=1;view="mapa";save();renderList();renderMain();document.getElementById("main").scrollIntoView({block:"start",behavior:"smooth"});}},"Ver el mapa de todas"));g.append(mp);}
   g.append(h("section",{class:"card glass"},h("h3",{},"Palmarés y trayectoria",h("small",{text:p.hl.length+(p.hl.length===1?" hito":" hitos")})),h("ul",{class:"hl"},...p.hl.map(x=>h("li",{text:x})))));
   const srcs=[...new Set(Object.values(p.res).map(r=>r.src))];
   root.append(g,h("section",{class:"card glass",style:"margin-top:14px"},h("h3",{text:"Fuentes"}),h("div",{class:"src"},...(isNac()?[link("https://rfegolf.es/comite/femenino","RFEG · Comité Femenino"),link("https://rfegolf.es/competiciones/rankings-golf?rk_comite=9237&rk_anio=","RFEG · Rankings nacionales")]:[link(u.sched,`Calendario oficial · ${u.s}`)]),...srcs.map(s=>link(s,s.replace(/^https?:\/\/(www\.)?/,"").slice(0,90))),...(isNac()?[]:SRC_GENERAL.map(([t,s])=>link(s,t)))),h("p",{class:"note",style:"margin:12px 0 0",text:isNac()?"Fuentes: RFEG (listados de inscritas, rankings y resultados oficiales), WAGR (torneos internacionales y regionales puntuables) y EGA/R&A (competiciones por equipos).":"Fuentes: webs oficiales de atletismo de cada universidad y Clippd Scoreboard."})));
