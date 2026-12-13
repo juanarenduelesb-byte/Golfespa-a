@@ -65,7 +65,7 @@
   const SRC27 = ["Calendario 2027 de la EGA", "https://www.ega-golf.ch/events/calendar/planner/2027/list/pdf"];
   const ESTADOS = [["plan", "En preparación"], ["conv", "Convocatoria hecha"], ["cerr", "Viaje cerrado"]];
 
-  G.ExpedPage = function ({ J, esc, avatar, api, toast }) {
+  G.ExpedPage = function ({ J, esc, avatar, api, toast, subnav }) {
     const st = { plans: null, list: [], busy: false };
     const CAL = J.cal || [], NAC = J.nac || [], RK = (J.rk && J.rk.by) || {};
     const byId = {}; NAC.forEach(p => (byId[p.id] = p));
@@ -115,7 +115,7 @@
       }).join("");
       const opts = CAL.filter(e => (e.k === "int" || e.k === "rfeg") && !X.some(x => x.cal === e.id) && daysTo(e.b) >= 0)
         .map(e => `<option value="${esc(e.id)}">${esc(e.n)} · ${esc(fd(e.a, e.b))}</option>`).join("");
-      $app.innerHTML = shell("exp", `
+      $app.innerHTML = shell("com", `${subnav("exp")}
         <section class="card glass">
           <div class="eyebrow">Comité Femenino · Nacional</div><h2>Expediciones</h2>
           <div class="muted">Viajes con la Federación a torneos individuales. Prepara cada uno aquí: convocadas, equipo técnico y viaje. Debajo de cada torneo están las ediciones anteriores con los resultados de las españolas.</div>
@@ -175,7 +175,7 @@
       }).join("");
 
       function paint() {
-        $app.innerHTML = shell("exp", `
+        $app.innerHTML = shell("com", `${subnav("exp")}
           <a class="btn sm" href="#/nac/exp" style="margin-bottom:14px">← Expediciones</a>
           <section class="card glass xp-head">
             <div class="row" style="justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start">
@@ -241,7 +241,7 @@
 
     async function render(id, $app, shell, bindShell) {
       try { await load(); }
-      catch (e) { if (e.message === "401") return; $app.innerHTML = shell("exp", `<section class="card glass"><div class="badbox">No se han podido cargar las expediciones: ${esc(e.message)}</div></section>`); bindShell(); return; }
+      catch (e) { if (e.message === "401") return; $app.innerHTML = shell("com", `${subnav("exp")}<section class="card glass"><div class="badbox">No se han podido cargar las expediciones: ${esc(e.message)}</div></section>`); bindShell(); return; }
       const x = id && all().find(v => v.id === id);
       return x ? detail(x, $app, shell, bindShell) : overview($app, shell, bindShell);
     }

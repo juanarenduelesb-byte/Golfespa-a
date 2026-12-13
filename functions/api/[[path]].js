@@ -176,7 +176,9 @@ async function saveReport(env, req) {
   if (!period) return json({ error: "Falta el nombre del periodo" }, 400);
   const data = JSON.stringify(b.data || {});
   if (data.length > MAX_DATA) return json({ error: "Demasiados datos en un solo Excel" }, 413);
-  if (!Array.isArray(b.data && b.data.rounds) || !b.data.rounds.length) return json({ error: "El Excel no tiene vueltas válidas" }, 400);
+  const isPdf = b.data && b.data.kind === "rfeg";
+  if (isPdf && !(b.data.sum && typeof b.data.sum === "object")) return json({ error: "El PDF no tiene estadísticas válidas" }, 400);
+  if (!isPdf && (!Array.isArray(b.data && b.data.rounds) || !b.data.rounds.length)) return json({ error: "El Excel no tiene vueltas válidas" }, 400);
   const file = typeof b.file_b64 === "string" && b.file_b64.length <= MAX_FILE && /^[A-Za-z0-9+/=]+$/.test(b.file_b64) ? b.file_b64 : null;
   const id = crypto.randomUUID();
   const warnings = JSON.stringify((Array.isArray(b.warnings) ? b.warnings : []).slice(0, 60).map(w => String(w).slice(0, 400)));
@@ -222,7 +224,7 @@ async function getFile(env, id) {
   const name = (r.file_name || "estadisticas.xlsx").replace(/[^\w.\- ()áéíóúñÁÉÍÓÚÑ]/g, "_");
   return new Response(unb64(r.file_b64), {
     headers: {
-      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "content-type": /\.pdf$/i.test(name) ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
       "cache-control": "no-store",
       "x-robots-tag": "noindex",
@@ -320,6 +322,55 @@ async function meteo(url) {
   return json({ ...base, mode: "climate", years: [ys[ys.length - 1], ys[0]], days: D.length, temp: P.reduce((s, o) => s + o.t, 0) / P.length, tmax: D.reduce((s, h) => s + Math.max(...h.map(o => o.t)), 0) / D.length, wetDays: wet / D.length, windyDays: windy / D.length, ...windStats(P) }, 200, { "cache-control": "private, max-age=86400" });
 }
 
+
+/* ---------- Documentos subidos a mano: circulares, reglamentos, fotos de cromos ---------- */
+const DOC_PART = 1_500_000;        // trozo de base64 por fila (D1 admite filas de hasta 2 MB)
+const MAX_DOC = 14_000_000;        // ~10 MB de archivo
+const DOC_G = /^[a-z0-9_]{2,20}$/;
+async function ensureDocs(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY, g TEXT NOT NULL, title TEXT NOT NULL, note TEXT, url TEXT, file_name TEXT, mime TEXT, size INTEGER, parts INTEGER, created INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS doc_parts (id TEXT NOT NULL, i INTEGER NOT NULL, b64 TEXT NOT NULL, PRIMARY KEY (id, i))").run();
+}
+async function listDocs(env) {
+  await ensureDocs(env);
+  const r = await env.DB.prepare("SELECT id,g,title,note,url,file_name,mime,size,created FROM docs ORDER BY created DESC").all();
+  return json({ docs: r.results || [] });
+}
+async function saveDoc(env, req) {
+  if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
+  await ensureDocs(env);
+  let b; try { b = await readJson(req, MAX_DOC + 20000); } catch { return json({ error: "El archivo es demasiado grande (máximo unos 10 MB)" }, 413); }
+  const g = String(b.g || ""), title = String(b.title || "").trim().slice(0, 160);
+  if (!DOC_G.test(g) || !title) return json({ error: "Faltan el apartado o el título" }, 400);
+  const url = typeof b.url === "string" && /^https:\/\/[^\s"<>]{4,600}$/.test(b.url) ? b.url : null;
+  const f = typeof b.file_b64 === "string" && b.file_b64.length <= MAX_DOC && /^[A-Za-z0-9+/=]+$/.test(b.file_b64) ? b.file_b64 : null;
+  if (!url && !f) return json({ error: "Sube un archivo o pon un enlace" }, 400);
+  const mime = f ? (/^image\/(jpeg|png|webp)$/.test(b.mime) ? b.mime : "application/pdf") : null;
+  const id = crypto.randomUUID(), parts = f ? Math.ceil(f.length / DOC_PART) : 0;
+  const st = [env.DB.prepare("INSERT INTO docs (id,g,title,note,url,file_name,mime,size,parts,created) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    .bind(id, g, title, String(b.note || "").slice(0, 400), url, f ? String(b.file_name || "documento.pdf").slice(0, 160) : null, mime, f ? Math.floor(f.length * 3 / 4) : null, parts, now())];
+  for (let i = 0; i < parts; i++) st.push(env.DB.prepare("INSERT INTO doc_parts (id,i,b64) VALUES (?,?,?)").bind(id, i, f.slice(i * DOC_PART, (i + 1) * DOC_PART)));
+  await env.DB.batch(st);
+  return json({ ok: true, id });
+}
+async function delDoc(env, req, id) {
+  if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
+  if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Documento no válido" }, 400);
+  await ensureDocs(env);
+  await env.DB.batch([env.DB.prepare("DELETE FROM doc_parts WHERE id=?").bind(id), env.DB.prepare("DELETE FROM docs WHERE id=?").bind(id)]);
+  return json({ ok: true });
+}
+async function getDoc(env, id) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Documento no válido" }, 400);
+  await ensureDocs(env);
+  const d = await env.DB.prepare("SELECT file_name,mime FROM docs WHERE id=?").bind(id).first();
+  if (!d || !d.file_name) return json({ error: "No hay archivo" }, 404);
+  const r = await env.DB.prepare("SELECT b64 FROM doc_parts WHERE id=? ORDER BY i").bind(id).all();
+  const bytes = unb64((r.results || []).map(x => x.b64).join(""));
+  const name = d.file_name.replace(/[^\w.\- ()áéíóúñÁÉÍÓÚÑ]/g, "_");
+  return new Response(bytes, { headers: { "content-type": d.mime || "application/pdf", "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(name)}`, "cache-control": "private, no-store", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" } });
+}
+
 export async function onRequest(ctx) {
   const { request: req, env } = ctx;
   const url = new URL(req.url);
@@ -340,6 +391,11 @@ export async function onRequest(ctx) {
     if (mc && req.method === "DELETE") return await delCoach(env, req, decodeURIComponent(mc[1]));
     const mp = path.match(/^\/api\/puntuan\/([a-z0-9_]+)$/);
     if (mp && req.method === "PUT") return await putPunt(env, req, mp[1]);
+    if (path === "/api/docs" && req.method === "GET") return await listDocs(env);
+    if (path === "/api/docs" && req.method === "POST") return await saveDoc(env, req);
+    const md = path.match(/^\/api\/docs\/([0-9a-f-]+)(\/file)?$/);
+    if (md && md[2] && req.method === "GET") return await getDoc(env, md[1]);
+    if (md && !md[2] && req.method === "DELETE") return await delDoc(env, req, md[1]);
     if (path === "/api/reports" && req.method === "GET") return await listReports(env, url);
     if (path === "/api/reports" && req.method === "POST") return await saveReport(env, req);
     let m = path.match(/^\/api\/reports\/([0-9a-f-]+)$/);

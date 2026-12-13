@@ -20,6 +20,7 @@
   const pById = (m, id) => players(m).find(p => p.id === id);
   const groupOf = (m, p) => m === "ncaa" ? p.uni : p.cat;
   const reps = (m, pid) => (st.reports[m] || []).filter(r => r.pid === pid).sort((a, b) => a.created - b.created);
+  const pdfReps = (m, pid) => ((st.pdfs || {})[m] || []).filter(r => r.pid === pid).sort((a, b) => a.created - b.created);
   const toast = (msg, ms = 2600) => { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
   const ICON = {
     sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
@@ -49,7 +50,10 @@
   async function loadReports(mode, force) {
     if (st.reports[mode] && !force) return st.reports[mode];
     const j = await api(`/api/reports?mode=${mode}`);
-    st.reports[mode] = j.reports;
+    /* los resúmenes en PDF (RFEG Golf Stats) van aparte: son medias de un torneo, no vueltas */
+    st.pdfs = st.pdfs || {};
+    st.pdfs[mode] = j.reports.filter(r => r.data && r.data.kind === "rfeg");
+    st.reports[mode] = j.reports.filter(r => !(r.data && r.data.kind === "rfeg"));
     refreshOld(mode);
     return j.reports;
   }
@@ -131,7 +135,7 @@
           <button data-go="#/${m}/cal" aria-pressed="${active === "cal"}">Calendario 2027</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/informe" aria-pressed="${active === "inf"}">Informe</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/torneos" aria-pressed="${active === "tor"}" title="Torneos que la web ha encontrado sola: elegir cuáles puntúan">Torneos</button>
-          ${m === "nac" ? `<button data-go="#/nac/exp" aria-pressed="${active === "exp"}" title="Viajes con la Federación a torneos individuales">Expediciones</button>` : ""}
+          ${m === "nac" ? `<button data-go="#/nac/comite" aria-pressed="${active === "com" || active === "exp"}" title="Expediciones, circulares y reglamentos, cromos">Comité</button>` : ""}
         </div>
         <div class="right">
           <a class="btn sm" href="/">Web pública</a>
@@ -366,36 +370,47 @@
       </div>`;
   }
 
+
+  /* mapa de EE. UU. con su universidad: la de la NCAA, o la que tenga apuntada en su cromo (nacionales) */
+  async function fillMap(m, p) {
+    const box = document.getElementById("pmap"); if (!box || !window.USMAP) return;
+    const uni = m === "ncaa" ? (p.u || p.uni) : (CROM ? await CROM.uniOf(p.id) : "");
+    const k = window.USMAP.key(uni);
+    if (!k || !document.body.contains(box)) return;
+    box.innerHTML = `<div class="pmap-in"><div class="pmap-svg">${window.USMAP.svg(k, { all: m === "ncaa" })}</div><div><div class="eyebrow">${m === "ncaa" ? "Dónde estudia" : "Universidad"}</div><b>${esc(window.USMAP.name(k))}</b>${m === "nac" ? `<div class="muted" style="font-size:12px">Según su cromo</div>` : ""}</div></div>`;
+  }
   /* ---------- ficha de jugadora: subida e historial ---------- */
   function renderPlayer(pid, tab) {
     const m = st.mode, p = pById(m, pid);
     if (!p) { location.hash = `#/${m}`; return; }
-    const rs = reps(m, pid);
+    const rs = reps(m, pid), ps = pdfReps(m, pid);
     const evo = rs.length >= 2 ? rs.map(r => { const b = E.basisFor(r.data.rounds); const x = E.compute(r.data.rounds, b); return { l: r.period, v: x.tp, n: x.n, b }; }) : null;
-    const t = tab === "informes" || !rs.length ? "informes" : "dash";
+    const t = tab === "informes" || (!rs.length && !ps.length) ? "informes" : "dash";
     const head = `
       <section class="card glass">
         <div class="row" style="justify-content:space-between"><a class="btn sm noprint" href="#/${m}">${ICON.back} Jugadoras</a>
-          ${rs.length ? `<nav class="subnav noprint"><a href="#/${m}/p/${pid}" aria-current="${t === "dash" ? "page" : "false"}">Dashboard personal</a><a href="#/${m}/p/${pid}/informes" aria-current="${t === "informes" ? "page" : "false"}">Informes y subir Excel</a></nav>` : ""}</div>
+          ${rs.length || ps.length ? `<nav class="subnav noprint"><a href="#/${m}/p/${pid}" aria-current="${t === "dash" ? "page" : "false"}">Dashboard personal</a><a href="#/${m}/p/${pid}/informes" aria-current="${t === "informes" ? "page" : "false"}">Informes y subir archivos</a></nav>` : ""}</div>
         <div class="row" style="margin-top:14px">${avatar(p, m, "lg")}<div><h2 style="font-size:22px">${esc(p.n)}</h2>
           <div class="muted">${esc(m === "ncaa" ? `${p.uni}${p.cls ? " · " + p.cls : ""}${p.home ? " · " + p.home : ""}` : `${p.cat}${p.by ? " · nacida en " + p.by : ""}${p.fed ? " · " + p.fed : ""}`)}</div>
           ${rs.length ? `<div class="muted" style="font-size:12.5px">${rs.length} informe${rs.length > 1 ? "s" : ""} · ${t === "dash" ? "el dashboard une todos sus informes sin repetir vueltas" : ""}</div>` : ""}</div></div>
+        <div id="pmap" class="pmap"></div>
       </section>`;
     if (t === "dash") {
-      $app.innerHTML = shell("list", head + playerDash(m, p, rs));
+      $app.innerHTML = shell("list", head + (ps.length ? pdfTable(m, p, ps, true) : "") + (rs.length ? playerDash(m, p, rs) : `<section class="card glass"><p class="muted">Todavía no hay Excel con vueltas de ${esc(p.n)}. El dashboard completo sale con sus Excel; los PDF de RFEG Golf Stats se resumen arriba.</p></section>`));
       bindShell();
       document.querySelectorAll("[data-pdb]").forEach(b => b.addEventListener("click", () => { st.pd.basis = b.dataset.pdb; const y = scrollY; renderPlayer(pid, tab); scrollTo(0, y); }));
       document.querySelectorAll("[data-pdr]").forEach(b => b.addEventListener("click", () => { st.pd.range = b.dataset.pdr; const y = scrollY; renderPlayer(pid, tab); scrollTo(0, y); }));
       const pp = document.getElementById("pdprint"); if (pp) pp.addEventListener("click", () => window.print());
+      fillMap(m, p);
       return;
     }
     const inner = head + `
       <section class="card glass">
-        <h3>Subir estadísticas <small>Excel (.xlsx) de cualquier app · se analiza en tu navegador y se guarda en el área privada</small></h3>
+        <h3>Subir estadísticas <small>Excel (.xlsx) o PDF de RFEG Golf Stats · se analiza en tu navegador y se guarda en el área privada</small></h3>
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="Elegir archivo Excel">
-          <b>${ICON.up} Arrastra aquí el Excel o haz clic para elegirlo</b>
-          <span class="muted">Sirven los Excel de Circles, GameForge, DECADE, libros de estadísticas… Mejor con hoyo a hoyo (Hoyo, Par, Golpes); si solo trae datos por vuelta (fecha, score, putts, % de greenes…), también vale.</span>
-          <input type="file" id="file" accept=".xlsx,.xlsm,.xls" hidden>
+          <b>${ICON.up} Arrastra aquí el Excel o el PDF, o haz clic para elegirlo</b>
+          <span class="muted">Sirven los Excel de Circles, GameForge, DECADE, libros de estadísticas… y el PDF «Resumen Estadístico» de rfegolfstats.es (un torneo). Mejor con hoyo a hoyo; si solo trae datos por vuelta, también vale.</span>
+          <input type="file" id="file" accept=".xlsx,.xlsm,.xls,.pdf,application/pdf" hidden>
         </div>
         <div id="prev"></div>
       </section>
@@ -407,9 +422,11 @@
               <td><div class="row" style="gap:6px;flex-wrap:nowrap"><a class="btn sm" href="#/${m}/r/${r.id}">Ver</a>${r.has_file ? `<a class="btn sm" href="/api/reports/${r.id}/file">Excel</a>` : ""}<button class="btn sm" data-ren="${r.id}">Renombrar</button><button class="btn sm danger" data-del="${r.id}">Eliminar</button></div></td></tr>`; }).join("")}
           </tbody></table></div>` : `<p class="muted">Cuando subas su primer Excel, aquí quedará guardado el informe. Cada nuevo Excel genera un informe nuevo con el mismo formato y se suma al dashboard.</p>`}
         ${evo ? `<h3 style="margin-top:18px">Evolución entre informes <small>media sobre el par</small></h3><div class="chart">${lineChart([{ name: p.n, col: "var(--c1)", pts: evo.map(e => ({ x: e.l, y: e.v })) }])}</div>` : ""}
-      </section>`;
+      </section>
+      ${ps.length ? pdfTable(m, p, ps) : ""}`;
     $app.innerHTML = shell("list", inner);
     bindShell();
+    fillMap(m, p);
     const drop = document.getElementById("drop"), file = document.getElementById("file");
     drop.addEventListener("click", () => file.click());
     drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); } });
@@ -418,12 +435,12 @@
     drop.addEventListener("drop", e => { const fl = e.dataTransfer.files[0]; if (fl) handleFile(p, fl); });
     file.addEventListener("change", () => { if (file.files[0]) handleFile(p, file.files[0]); file.value = ""; });
     document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
-      const r = rs.find(x => x.id === b.dataset.del);
+      const r = rs.concat(ps).find(x => x.id === b.dataset.del);
       if (!confirm(`¿Eliminar el informe «${r.period}» de ${p.n}? Se borra también del dashboard. No se puede deshacer.`)) return;
       try { await api(`/api/reports/${r.id}`, { method: "DELETE" }); await loadReports(m, true); toast("Informe eliminado"); renderPlayer(pid, "informes"); } catch (e) { if (e.message !== "401") alert(e.message); }
     }));
     document.querySelectorAll("[data-ren]").forEach(b => b.addEventListener("click", async () => {
-      const r = rs.find(x => x.id === b.dataset.ren);
+      const r = rs.concat(ps).find(x => x.id === b.dataset.ren);
       const n = prompt("Nuevo nombre del periodo:", r.period);
       if (!n || !n.trim() || n.trim() === r.period) return;
       try { await api(`/api/reports/${r.id}`, { method: "PATCH", body: JSON.stringify({ period: n.trim() }) }); await loadReports(m, true); renderPlayer(pid, "informes"); } catch (e) { if (e.message !== "401") alert(e.message); }
@@ -467,6 +484,7 @@
     const prev = document.getElementById("prev");
     prev.innerHTML = `<p class="muted" style="margin-top:12px">Leyendo «${esc(file.name)}»…</p>`;
     if (file.size > 6e6) { prev.innerHTML = `<div class="badbox" style="margin-top:12px">El archivo pesa ${f(file.size / 1e6, 1)} MB. El máximo es 6 MB.</div>`; return; }
+    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") return handlePdf(p, file);
     let buf, wb;
     try { buf = await file.arrayBuffer(); wb = XLSX.read(buf, { cellDates: true, dense: false }); }
     catch (e) { prev.innerHTML = `<div class="badbox" style="margin-top:12px">No se ha podido abrir el archivo: ${esc(e.message)}. ¿Es un Excel (.xlsx)?</div>`; return; }
@@ -530,6 +548,91 @@
     });
   }
 
+
+  /* ---------- resúmenes en PDF de RFEG Golf Stats (rfegolfstats.es) ---------- */
+  const PK = [["score", "Score medio", 2, ""], ["fir", "Calles", 1, "%"], ["gir", "Greenes", 1, "%"], ["putts", "Putts/vuelta", 1, ""], ["ud", "Up & down", 1, "%"], ["scr", "Scrambling", 1, "%"], ["3p", "3 putts/vuelta", 2, ""], ["sgp", "SG putt/día", 2, ""]];
+  const LOWK = new Set(["score", "putts", "3p", "pen", "p3", "p4", "p5"]);
+  const pfmt = (x, d, u) => x == null ? "—" : f(x, d) + u;
+  function pdfCmp(k, x, against) {
+    const o = x && x[against]; if (!x || x.res == null || o == null) return "";
+    const d = x.res - o; if (Math.abs(d) < 1e-9) return `<span class="muted">=</span>`;
+    const good = LOWK.has(k) ? d < 0 : d > 0;
+    return `<span class="${good ? "good" : "bad"}">${d > 0 ? "+" : "−"}${f(Math.abs(d), k === "score" || k === "3p" || k === "sgp" ? 2 : 1)}</span>`;
+  }
+  function pdfTable(m, p, ps, compact) {
+    const rows = ps.slice().reverse();
+    return `<section class="card glass"><h3>Resúmenes de torneo · RFEG Golf Stats <small>${ps.length} PDF · medias de cada torneo comparadas con su temporada</small></h3>
+      <div class="tw"><table><thead><tr><th>Torneo</th><th class="n">Vueltas</th>${PK.map(([, l]) => `<th class="n">${l}</th>`).join("")}<th></th></tr></thead><tbody>
+      ${rows.map(r => { const S = r.data.sum || {}; return `<tr><td><a href="#/${m}/r/${r.id}">${esc(r.period)}</a>${r.data.meta && r.data.meta.hcp ? ` <span class="muted">· hcp ${esc(r.data.meta.hcp)}</span>` : ""}</td><td class="n">${S.n ?? "—"}</td>
+        ${PK.map(([k, , d, u]) => `<td class="n"><b>${pfmt(S[k] && S[k].res, d, u)}</b>${S[k] && S[k].temp != null ? `<br><small>${pdfCmp(k, S[k], "temp")} <span class="muted">vs temp.</span></small>` : ""}</td>`).join("")}
+        <td><div class="row" style="gap:6px;flex-wrap:nowrap"><a class="btn sm" href="#/${m}/r/${r.id}">Ver</a>${!compact ? `${r.has_file ? `<a class="btn sm" href="/api/reports/${r.id}/file" target="_blank" rel="noopener">PDF</a>` : ""}<button class="btn sm" data-ren="${r.id}">Renombrar</button><button class="btn sm danger" data-del="${r.id}">Eliminar</button>` : ""}</div></td></tr>`; }).join("")}
+      </tbody></table></div>
+      <p class="muted" style="font-size:11.5px;margin:6px 0 0">«vs temp.»: diferencia con su media de la temporada según la propia aplicación (verde, mejor; rojo, peor). Estos PDF son medias de un torneo: no se mezclan con las vueltas de los Excel.</p></section>`;
+  }
+  async function handlePdf(p, file) {
+    const prev = document.getElementById("prev");
+    if (!window.RFEG) { prev.innerHTML = `<div class="badbox" style="margin-top:12px">No se ha cargado el lector de PDF. Recarga la página.</div>`; return; }
+    let buf, st2;
+    try { buf = await file.arrayBuffer(); st2 = await RFEG.parse(buf); }
+    catch (e) { prev.innerHTML = `<div class="badbox" style="margin-top:12px">${esc(e.message || "No se ha podido leer el PDF.")}${e.notRfeg ? " De momento se leen los PDF de RFEG Golf Stats; para otros formatos, mándame uno de ejemplo." : ""}</div>`; return; }
+    try { await loadReports(st.mode); } catch (e) {}
+    const S = st2.sum, meta = st2.meta || {};
+    const toks = E.norm(p.n).split(" ").filter(w => w.length > 3), hay = E.norm(meta.player || "");
+    const ok = toks.filter(w => hay.includes(w)).length >= Math.min(2, toks.length);
+    const dup = pdfReps(st.mode, p.id).find(r => r.data.meta && r.data.meta.event === meta.event && r.data.sum && r.data.sum.score && S.score && r.data.sum.score.res === S.score.res);
+    const b64 = buf.byteLength <= 1.0e6 ? toB64(buf) : null;
+    prev.innerHTML = `
+      <div style="margin-top:16px" class="page">
+        ${!ok ? `<div class="badbox">Ojo: el PDF es de «${esc(meta.player || "¿?")}», no parece de ${esc(p.n)}. Revisa que estás en la jugadora correcta.</div>` : ""}
+        ${dup ? `<div class="warnbox">Este resumen ya está guardado («${esc(dup.period)}»).</div>` : ""}
+        <div class="kpis">
+          ${KPI("Torneo", `<span style="font-size:15px">${esc(meta.event || "—")}</span>`, `${esc(meta.player || "")}${meta.hcp ? " · hcp " + esc(meta.hcp) : ""}`)}
+          ${KPI("Vueltas", S.n ?? "—", "medias del torneo")}
+          ${KPI("Score medio", pfmt(S.score && S.score.res, 2, ""), S.score ? `referencia ${pfmt(S.score.ref, 2, "")} · su temporada ${pfmt(S.score.temp, 2, "")}` : "")}
+          ${KPI("Calles / greenes", `${pfmt(S.fir && S.fir.res, 0, "%")} · ${pfmt(S.gir && S.gir.res, 0, "%")}`, `putts por vuelta ${pfmt(S.putts && S.putts.res, 1, "")}`)}
+        </div>
+        <div class="infobox"><b>Qué se ha leído</b><ul><li>${st2.sections.length} apartados: ${esc(st2.sections.map(x => x.name).join(", "))}.</li><li>${st2.sections.reduce((a, x) => a + x.groups.reduce((b, g) => b + g.rows.length, 0), 0)} filas con su resultado, la referencia y su media de la temporada.</li><li>Es un resumen de un torneo: se guarda como informe aparte y no se mezcla con las vueltas de los Excel.</li></ul></div>
+        <div class="row" style="align-items:flex-end">
+          <div class="fld" style="margin:0;flex:1;min-width:220px"><label for="per">Nombre del informe</label><input class="inp" id="per" maxlength="80" value="${esc(meta.event || file.name.replace(/\.pdf$/i, ""))}"></div>
+          ${!ok ? `<label class="row muted" style="gap:6px"><input type="checkbox" id="conf"> Sí, es de ${esc(first(p.n))}</label>` : ""}
+          <button class="btn pri" id="save">Guardar resumen</button><button class="btn" id="cancel">Cancelar</button>
+        </div>
+      </div>`;
+    document.getElementById("cancel").addEventListener("click", () => (prev.innerHTML = ""));
+    document.getElementById("save").addEventListener("click", async () => {
+      const per = document.getElementById("per").value.trim(); if (!per) return document.getElementById("per").focus();
+      const conf = document.getElementById("conf"); if (conf && !conf.checked) { alert(`Marca la casilla para confirmar que el PDF es de ${p.n}.`); return; }
+      const btn = document.getElementById("save"); btn.disabled = true; btn.textContent = "Guardando…";
+      try {
+        const res = await api("/api/reports", { method: "POST", body: JSON.stringify({ mode: st.mode, pid: p.id, period: per, source: "RFEG Golf Stats", file_name: file.name, file_b64: b64, warnings: [],
+          data: { v: E.PARSER, kind: "rfeg", meta, sections: st2.sections, sum: S, fileName: file.name, source: "RFEG Golf Stats" } }) });
+        await loadReports(st.mode, true); toast("Resumen guardado"); location.hash = `#/${st.mode}/r/${res.id}`;
+      } catch (e) { if (e.message !== "401") { alert("No se ha podido guardar: " + e.message); btn.disabled = false; btn.textContent = "Guardar resumen"; } }
+    });
+  }
+  function renderPdfReport(m, rep) {
+    const p = pById(m, rep.pid) || { id: rep.pid, n: rep.pid }, D = rep.data, S = D.sum || {}, meta = D.meta || {};
+    document.title = `${p.n} · ${rep.period}`;
+    const cell = (sec, g, r) => {
+      const res = RFEG.num(r.v[0]), ref = RFEG.num(r.v[1]), tmp = RFEG.num(r.v[2]);
+      const bR = RFEG.better(sec, g.title, r.l, res, ref), bT = RFEG.better(sec, g.title, r.l, res, tmp);
+      const cls = bR > 0 ? "good" : bR < 0 ? "bad" : "";
+      return `<tr><td>${esc(r.l)}</td><td class="n"><b class="${cls}">${esc(r.v[0] || "—")}</b>${bT && tmp != null ? `<small class="muted pd-t" title="Frente a su media de la temporada">${bT > 0 ? "▲" : "▼"}</small>` : ""}</td>${g.cols.slice(1).map((c, i) => `<td class="n">${esc(r.v[i + 1] || "")}</td>`).join("")}</tr>`;
+    };
+    const secs = (D.sections || []).map(sec => `<section class="card glass"><h3>${esc(sec.name)}</h3>${sec.groups.filter(g => g.rows.some(r => r.v.some(Boolean))).map(g => `
+      <h4 class="h4">${esc(g.title)}</h4><div class="tw"><table><thead><tr><th></th>${g.cols.map((c, i) => `<th class="n">${esc(c.replace("Str.Gained/S.G.Temp.", "SG / SG temp.").replace(/\.$/, ""))}</th>`).join("")}</tr></thead>
+      <tbody>${g.rows.filter(r => r.v.slice(0, 3).some(Boolean)).map(r => cell(sec.name, g, r)).join("")}</tbody></table></div>`).join("")}</section>`).join("");
+    const k = (key, l, d, u, s) => S[key] ? KPI(l, pfmt(S[key].res, d, u), `${S[key].ref != null ? `ref. ${pfmt(S[key].ref, d, u)} ${pdfCmp(key, S[key], "ref")} · ` : ""}${S[key].temp != null ? `temp. ${pfmt(S[key].temp, d, u)} ${pdfCmp(key, S[key], "temp")}` : s || ""}`) : "";
+    $app.innerHTML = shell("list", `
+      <div class="row noprint" style="justify-content:space-between"><a class="btn sm" href="#/${m}/p/${rep.pid}">${ICON.back} ${esc(p.n)}</a>
+        <div class="row">${rep.has_file ? `<a class="btn" href="/api/reports/${rep.id}/file" target="_blank" rel="noopener">${ICON.pdf} PDF original</a>` : ""}<button class="btn" onclick="window.print()">Imprimir</button></div></div>
+      <section class="card glass"><div class="eyebrow">Resumen estadístico · RFEG Golf Stats</div><h2>${esc(rep.period)}</h2>
+        <div class="muted">${esc(p.n)}${meta.hcp ? ` · hándicap ${esc(meta.hcp)}` : ""}${S.n ? ` · ${S.n} vueltas` : ""} · subido el ${tsDate(rep.created)}</div>
+        <div class="kpis" style="margin-top:14px">${k("score", "Score medio", 2, "")}${k("fir", "Calles cogidas", 1, "%")}${k("gir", "Greenes en regulación", 1, "%")}${k("putts", "Putts por vuelta", 1, "")}${k("ud", "Up & down", 1, "%")}${k("sgp", "Strokes gained putt", 2, "", "por día")}</div>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">«Ref.» es la referencia que pone la aplicación y «Temp.» su media de la temporada. El resultado va en verde si es mejor que la referencia y en rojo si es peor; la flecha ▲/▼ dice si mejora o empeora su media de la temporada.</p></section>
+      ${secs}`);
+    bindShell();
+  }
   /* ---------- elegir columnas a mano (cuando el Excel no se reconoce solo, o para corregir) ---------- */
   const MAPF = {
     holes: [["hole", "Hoyo (1-18)", 1], ["par", "Par del hoyo", 1], ["score", "Golpes en el hoyo", 1], ["date", "Fecha de la vuelta"], ["event", "Torneo"], ["course", "Campo"], ["round", "Número de vuelta"], ["type", "Tipo (torneo / práctica)"], ["putts", "Putts"], ["gir", "Green en regulación (sí/no)"], ["fw", "Calle acertada (sí/no)"], ["pen", "Penalidades"]],
@@ -780,7 +883,9 @@
     return sec.join("");
   }
   function renderReport(id) {
-    const m = st.mode, rep = (st.reports[m] || []).find(r => r.id === id);
+    const m = st.mode, pdf = ((st.pdfs || {})[m] || []).find(r => r.id === id);
+    if (pdf) return renderPdfReport(m, pdf);
+    const rep = (st.reports[m] || []).find(r => r.id === id);
     if (!rep) { $app.innerHTML = shell("list", `<section class="card glass"><p>Ese informe no existe o se ha eliminado.</p><a class="btn" href="#/${m}">Volver</a></section>`); bindShell(); return; }
     const p = pById(m, rep.pid) || { id: rep.pid, n: rep.pid, uni: "", cat: "", col: "#0a6b76" };
     const has = { torneo: E.compute(rep.data.rounds, "torneo").n, practica: E.compute(rep.data.rounds, "practica").n };
@@ -966,7 +1071,11 @@
   const SEL = window.SelPages ? window.SelPages({ E, J, esc, f, fs, dShort, KPI, st, avatar, toast, first, groupOf }) : null;
   const CAL = window.CalPage ? window.CalPage({ J, esc, avatar, st, playerStats, api }) : null;
   const TOR = window.TorneosPage ? window.TorneosPage({ api, esc, avatar, toast }) : null;
-  const EXP = window.ExpedPage ? window.ExpedPage({ J, esc, avatar, api, toast }) : null;
+  /* Comité (solo Nacional): expediciones, circulares y reglamentos, cromos */
+  const comSub = cur => `<nav class="subnav com-sub noprint" aria-label="Comité">${[["exp", "Expediciones"], ["docs", "Circulares y reglamentos"], ["cromos", "Cromos"]].map(([k, t]) => `<a href="#/nac/${k}" aria-current="${cur === k ? "page" : "false"}">${t}</a>`).join("")}</nav>`;
+  const EXP = window.ExpedPage ? window.ExpedPage({ J, esc, avatar, api, toast, subnav: comSub }) : null;
+  const DOCS = window.DocsPage ? window.DocsPage({ J, esc, api, toast, subnav: comSub }) : null;
+  const CROM = window.CromosPage ? window.CromosPage({ J, esc, api, toast, subnav: comSub }) : null;
   const HIST = SEL && window.HistPage ? window.HistPage({ J, esc, avatar, st, subnav: SEL.subnav }) : null;
 
   /* ---------- informe mensual: es el mismo de la web pública (mismos datos, se actualiza solo) y solo se ve aquí ---------- */
@@ -997,6 +1106,11 @@
     if (sub === "dash" || sub === "dash2") { const R = window.DashPro({ E, st, players, playerStats, avatar, esc, f, fs, MODES, groupOf }); return R($app, shell, bindShell); }
     if (sub === "informe") return renderInforme();
     if (sub === "torneos" && TOR) { document.title = "Área privada · Torneos detectados"; return TOR(st.mode, $app, shell, bindShell); }
+    if ((sub === "comite" || sub === "docs" || sub === "cromos") && mode !== "nac") { location.hash = "#/nac/" + sub; return; }
+    if (sub === "comite") { document.title = "Área privada · Comité"; $app.innerHTML = shell("com", `${comSub("")}<section class="card glass"><div class="eyebrow">Nacional</div><h2>Comité Femenino</h2><div class="muted">Lo del día a día del Comité, en un sitio.</div></section>
+      <div class="com-hub">${[["exp", "Expediciones", "Viajes con la Federación a torneos individuales: convocadas, equipo técnico y viaje."], ["docs", "Circulares y reglamentos", "Las circulares femeninas de la RFEG, solas; y los reglamentos de autonómicas e internacionales que subas."], ["cromos", "Cromos", "Los cromos del grupo de trabajo, listos para descargar."]].map(([k, t, d]) => `<a class="card glass com-card" href="#/nac/${k}"><h3>${t}</h3><p class="muted">${d}</p><span class="go" aria-hidden="true">›</span></a>`).join("")}</div>`); bindShell(); return; }
+    if (sub === "docs" && DOCS) { document.title = "Área privada · Circulares y reglamentos"; return DOCS.render($app, shell, bindShell); }
+    if (sub === "cromos" && CROM) { document.title = "Área privada · Cromos"; return CROM.render($app, shell, bindShell); }
     if (sub === "exp" && EXP) { if (mode !== "nac") { location.hash = "#/nac/exp"; return; } document.title = "Área privada · Expediciones"; return EXP.render(id, $app, shell, bindShell); }
     if (sub === "cal" && CAL) { document.title = "Área privada · Calendario 2027"; return CAL.render(st.selPool, id, h.split("/")[4], $app, shell, bindShell); }
     if (selPage && SEL) { document.title = `Área privada · Selección`; if (sub === "hist" && HIST) return HIST.render(st.selPool, $app, shell, bindShell); return sub === "sel" ? SEL.renderExplore(st.selPool, $app, shell, bindShell) : sub === "pair" ? SEL.renderPair(st.selPool, $app, shell, bindShell) : SEL.renderCombos(st.selPool, $app, shell, bindShell); }

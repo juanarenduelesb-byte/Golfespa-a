@@ -51,7 +51,11 @@ NAC_P.filter(p => out.nac.some(q => q.id === p.id)).forEach(p => {
 });
 /* Ranking Girl RFEG en vigor (el de auto.js si lo hay): puesto y puntos de cada nacional, para convocar expediciones */
 const RG = (ctx.AUTO && ctx.AUTO.rank_girl && ctx.AUTO.rank_girl.rows && ctx.AUTO.rank_girl.rows.length) ? ctx.AUTO.rank_girl : RANK_GIRL;
-out.rk = RG ? { t: RG.t, d: RG.d, by: Object.fromEntries(RG.rows.filter(r => r[3]).map(r => [r[3], [r[0], r[2]]])) } : null;
+out.rk = RG ? { t: RG.t, d: RG.d, by: Object.fromEntries(RG.rows.filter(r => r[3]).map(r => [r[3], [r[0], r[2], r[4] || "", r[5] || null]])) } : null;
+/* categoría de la temporada del ranking según el año de nacimiento (para las que aún no tienen puntos) */
+if (RG) { const cy = {}; RG.rows.forEach(r => { if (r[4] && r[5]) (cy[r[5]] = cy[r[5]] || {})[r[4]] = ((cy[r[5]] || {})[r[4]] || 0) + 1; }); out.rk.catByYear = Object.fromEntries(Object.entries(cy).map(([y, o]) => [y, Object.entries(o).sort((a, b) => b[1] - a[1])[0][0]])); }
+/* circulares de la RFEG que ha encontrado la actualización diaria (son públicas) */
+out.circ = (ctx.AUTO && ctx.AUTO.circ) || [];
 const txt = "/* Lo genera pipeline/jugadoras.mjs a partir de index.html. No editar a mano. */\nwindow.JUG=" + JSON.stringify(out) + ";\n";
 fs.mkdirSync(path.join(root, "site/privado"), { recursive: true });
 const f = path.join(root, "site/privado/jugadoras.js");

@@ -5,6 +5,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <script src="/auto.js"></script>
 <script src="/tema.js"></script>
+<script src="/usmap.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: glass sidebar of players + glass main pane over a soft fairway/sky field; segmented tabs per player */
@@ -99,6 +100,15 @@ button.chip{border:0;font-family:inherit}
 .chip.live{background:var(--live-soft);color:var(--live)}
 .chip.info{background:var(--info-soft);color:var(--info)}
 
+.wh-nac td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.wh-flag{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;background:#c60b1e;color:#ffc400;font-size:8px;font-weight:800;flex:none}
+.wh-tag{font-size:10.5px;font-weight:700;color:var(--fg2);border:1px solid var(--line);border-radius:999px;padding:1px 7px}
+@media(max-width:560px){.wh-tag{display:none}}
+.usmap{display:block;width:100%;height:auto;color:var(--fg2)}
+.usmap .us-land{fill:color-mix(in srgb,var(--fg) 9%,transparent);stroke:var(--card,#fff);stroke-width:.6}
+.usmap .us-lines{fill:none;stroke:var(--bg,#fff);stroke-width:.55;opacity:.9}
+.usmap .us-dot{fill:#c8102e}.usmap .us-ring{fill:none;stroke:#c8102e;stroke-width:1.6}
+.usmap-box{max-width:520px;margin:4px auto 0}
 .rg-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 12px}
 .rg-kpis>div{padding:10px 12px;border-radius:12px;background:var(--glass-strong);min-width:0}
 .rg-kpis b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
@@ -599,6 +609,11 @@ const catKey=by=>{if(!by)return "pend";const a=new Date().getFullYear()-by;retur
 NAC_P.forEach(p=>p.u=p.by?catKey(p.by):(/^Infantil/.test(p.catx||"")?"inf":/^Absoluta/.test(p.catx||"")?"abs":"pend"));
 const NAC={U:{pend:{n:"Categoría por confirmar",s:"Por confirmar",conf:"RFEG",col:"#7e8a8e",ab:"?",sched:"https://rfegolf.es/comite/femenino"},benj:{n:"Benjamín",s:"Benjamín",conf:"RFEG",col:"#4a63c9",ab:"B",sched:"https://rfegolf.es/comite/femenino"},alev:{n:"Alevín",s:"Alevín",conf:"RFEG",col:"#4a63c9",ab:"A",sched:"https://rfegolf.es/comite/femenino"},inf:{n:"Infantil (13-14 años)",s:"Infantil",conf:"RFEG",col:"#7e520d",ab:"I",sched:"https://rfegolf.es/comite/femenino"},cad:{n:"Cadete (15-16 años)",s:"Cadete",conf:"RFEG",col:"#b83232",ab:"C",sched:"https://rfegolf.es/comite/femenino"},girl:{n:"Girl (17-18 años)",s:"Girl",conf:"RFEG",col:"#0a6b76",ab:"G",sched:"https://rfegolf.es/comite/femenino"},abs:{n:"Absoluta",s:"Absoluta",conf:"RFEG",col:"#0c1416",ab:"A",sched:"https://rfegolf.es/comite/femenino"}},S:{pend:NAC_EV,benj:NAC_EV,alev:NAC_EV,inf:NAC_EV,cad:NAC_EV,girl:NAC_EV,abs:NAC_EV},P:NAC_P,PAR:{cat26:72,cand26:72,isp:72,isp25:72,pnj:70,reina:72,sub18:72,sub16:71,abs:72,inf:73}};
 let WH=WAGR_H;
+/* WAGR de las nacionales (foto mensual), solo para compararlas en el histórico de la NCAA. Categoría según el Ranking Girl. */
+const WAGR_HN={};
+const catAb=c=>{const m=String(c||"").match(/^(\w)\w*\s*(\d)?/);return m?(m[1]+(m[2]||"")).toUpperCase():"";};
+const nacCat=id=>{const R=RANK_GIRL.rows||[],r=R.find(x=>x[3]===id);if(r&&r[4])return catAb(r[4]);const p=(NAC_P||[]).find(q=>q.id===id);if(!p||!p.by)return "";const c={};R.forEach(x=>{if(x[5]===p.by&&x[4])c[x[4]]=(c[x[4]]||0)+1;});const b=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return b?catAb(b[0]):"";};
+let whNac=true;
 const DATA={ncaa:{U,S,P,PAR,WH:WAGR_H},nac:{...NAC,WH:WAGR_NAC}};
 const isNac=()=>MODE==="nac";
 const fmtH=v=>v==null?"—":(v<0?"−"+Math.abs(v).toFixed(1):v.toFixed(1)).replace(".",",");
@@ -625,6 +640,7 @@ const catOf=by=>{if(!by)return "Por confirmar";const a=new Date().getFullYear()-
  if(A.rank_girl&&A.rank_girl.rows&&A.rank_girl.rows.length)Object.assign(RANK_GIRL,A.rank_girl);
  /* ranking WAGR de esta semana */
  for(const[ym,snap]of Object.entries(A.wh||{}))WAGR_H[ym]=Object.assign(WAGR_H[ym]||{},snap);
+ for(const[ym,snap]of Object.entries(A.whn||{}))WAGR_HN[ym]=Object.assign(WAGR_HN[ym]||{},snap);
  const nm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
  for(const m of Object.keys(DATA)){const byId={};DATA[m].P.forEach(p=>byId[p.id]=p);
   /* inscritas en un torneo (LET y su Escuela) que aún no ha empezado: sale en su calendario como «Próximo» */
@@ -732,9 +748,11 @@ const inSeason=(e,y)=>{const z=NSEASONS[y];if(!z||e.id===z.isp)return true;if(/^
 let RSEA=(()=>{const t=new Date().toISOString().slice(0,10);const k=Object.keys(NSEASONS).find(y=>t>=NSEASONS[y].from&&t<=NSEASONS[y].to);return k?+k:Math.max(...Object.keys(NSEASONS).map(Number));})(); /* abre en la temporada en curso */
 let cur=null, tab="resumen", view="overview", calMonth=null, repMonth=null, rankKey="avg", rankAsc=true, playersCollapsed=false, favFilter=false;
 const favs=new Set();
-function loadState(){cur=P[0]?P[0].id:null;tab="resumen";view="overview";calMonth=null;repMonth=null;favFilter=false;favs.clear();try{const s=localStorage.getItem(MODES[MODE].k);if(s){const o=JSON.parse(s);if(P.some(p=>p.id===o.cur))cur=o.cur;if(o.tab)tab=o.tab;if(["live","overview","calendar","report","ranking","player"].includes(o.view))view=o.view;if(typeof o.calMonth==="number")calMonth=o.calMonth;if(typeof o.repMonth==="number")repMonth=o.repMonth;if(Array.isArray(o.favs)&&o.favs.length>0){o.favs.forEach(id=>favs.add(id));if(o.favFilter)favFilter=true;}}}catch(e){}if(EMBED)view="report";else if(view==="report")view="overview";}
+/* Grupo de trabajo nacional 2027 del Comité Femenino: salen marcadas como favoritas (una vez; luego cada uno las cambia) */
+const GT27=["e03","e01","e05","e10","e23","e02","e06","e08","e21","e11","e09","e04"];
+function loadState(){cur=P[0]?P[0].id:null;tab="resumen";view="overview";calMonth=null;repMonth=null;favFilter=false;favs.clear();try{const s=localStorage.getItem(MODES[MODE].k);if(s){const o=JSON.parse(s);if(P.some(p=>p.id===o.cur))cur=o.cur;if(o.tab)tab=o.tab;if(["live","overview","calendar","report","ranking","player"].includes(o.view))view=o.view;if(typeof o.calMonth==="number")calMonth=o.calMonth;if(typeof o.repMonth==="number")repMonth=o.repMonth;if(Array.isArray(o.favs)&&o.favs.length>0){o.favs.forEach(id=>favs.add(id));if(o.favFilter)favFilter=true;}if(MODE==="nac"&&!o.gt27)GT27.forEach(id=>favs.add(id));}else if(MODE==="nac")GT27.forEach(id=>favs.add(id));}catch(e){}if(EMBED)view="report";else if(view==="report")view="overview";}
 loadState();
-const save=()=>{try{localStorage.setItem(MODES[MODE].k,JSON.stringify({cur,tab,view,calMonth,repMonth,playersCollapsed,favs:[...favs],favFilter}));}catch(e){}};
+const save=()=>{try{localStorage.setItem(MODES[MODE].k,JSON.stringify({cur,tab,view,calMonth,repMonth,playersCollapsed,favs:[...favs],favFilter,gt27:MODE==="nac"?1:undefined}));}catch(e){}};
 const hoy=`${today.getDate()} ${MES[today.getMonth()]}`;
 
 /* ---------- SIDEBAR ---------- */
@@ -1040,6 +1058,7 @@ function perfil(root,p,st){
   const facts=isNac()?[["Categoría 2026",catP(p)],["Año de nacimiento",p.by?String(p.by):"Por confirmar"],["Hándicap",fmtH(p.hcp)+(p.hcpd?" ("+p.hcpd+")":"")],p.club?["Club",p.club]:null,p.fed?["Federación",p.fed]:null].filter(Boolean):[["Universidad",u.n],["Conferencia",u.conf],["Curso 2026-27",p.cls],["Procedencia",p.home],p.dob?["Fecha de nacimiento",p.dob]:null,p.fed?["Federación",p.fed]:null,p.pad?["Padres",p.pad]:null,p.coach?["Entrenador",p.coach]:null,["Ranking WAGR",`#${p.wagr} (lista de octubre)`],p.major?["Estudios",p.major]:null].filter(Boolean);
   const g=h("div",{class:"grid two"});
   g.append(h("section",{class:"card glass"},h("h3",{text:"Ficha"}),PHOTOS[p.id]?h("img",{class:"pphoto",src:PHOTOS[p.id],alt:p.n}):null,h("div",{class:"facts"},...facts.map(([k,v])=>h("div",{class:"fact"},h("div",{class:"lbl",text:k}),h("div",{class:"v",text:v}))))));
+  if(!isNac()&&window.USMAP&&USMAP.key(p.u)){const mp=h("section",{class:"card glass usmap-card"},h("h3",{},"Dónde estudia",h("small",{text:u.n})));const box=h("div",{class:"usmap-box"});box.innerHTML=USMAP.svg(p.u,{all:true});mp.append(box,h("p",{class:"note",style:"margin:8px 2px 0",text:"El punto rojo es su universidad; los grises, las del resto de españolas que seguimos en la NCAA."}));g.append(mp);}
   g.append(h("section",{class:"card glass"},h("h3",{},"Palmarés y trayectoria",h("small",{text:p.hl.length+(p.hl.length===1?" hito":" hitos")})),h("ul",{class:"hl"},...p.hl.map(x=>h("li",{text:x})))));
   const srcs=[...new Set(Object.values(p.res).map(r=>r.src))];
   root.append(g,h("section",{class:"card glass",style:"margin-top:14px"},h("h3",{text:"Fuentes"}),h("div",{class:"src"},...(isNac()?[link("https://rfegolf.es/comite/femenino","RFEG · Comité Femenino"),link("https://rfegolf.es/competiciones/rankings-golf?rk_comite=9237&rk_anio=","RFEG · Rankings nacionales")]:[link(u.sched,`Calendario oficial · ${u.s}`)]),...srcs.map(s=>link(s,s.replace(/^https?:\/\/(www\.)?/,"").slice(0,90))),...(isNac()?[]:SRC_GENERAL.map(([t,s])=>link(s,t)))),h("p",{class:"note",style:"margin:12px 0 0",text:isNac()?"Fuentes: RFEG (listados de inscritas, rankings y resultados oficiales), WAGR (torneos internacionales y regionales puntuables) y EGA/R&A (competiciones por equipos).":"Fuentes: webs oficiales de atletismo de cada universidad y Clippd Scoreboard."})));
@@ -1465,18 +1484,24 @@ const repKey=rep=>{const y=Math.floor(rep/12),m=rep%12+1;return y+"-"+String(m).
 function wagrDelta(id,k){const ks=whKeys().filter(x=>x<=k);if(!ks.length)return null;const cur=WH[ks[ks.length-1]][id];let prev=null;for(let i=ks.length-2;i>=0;i--){if(WH[ks[i]][id]!=null){prev=WH[ks[i]][id];break;}}return {cur,prev,d:prev!=null&&cur!=null?prev-cur:null};}
 const wArrow=d=>d==null?h("span",{style:"color:var(--fg3);font-size:12px",text:"—"}):d===0?h("span",{style:"color:var(--fg3)",text:"="}):h("span",{style:`font-weight:700;color:${d>0?"var(--under)":"var(--live)"}`,text:(d>0?"▲":"▼")+rkD(d)});
 function wagrHistoryCard(){
-  const ks=whKeys();
-  const card=h("section",{class:"card glass"},h("h3",{},isNac()?"Evolución del hándicap":"Histórico WAGR",h("small",{text:ks.length?"Desde "+whLabel(ks[0]):"Sin datos"})));
+  const nac=isNac();
+  const withN=!nac&&whNac;
+  const kset=new Set(whKeys());if(withN)Object.keys(WAGR_HN).forEach(k=>kset.add(k));
+  const ks=[...kset].sort(),rk=[...ks].reverse();
+  const card=h("section",{class:"card glass"},h("h3",{},nac?"Evolución del hándicap":"Histórico WAGR",h("small",{text:ks.length?"Desde "+whLabel(ks[0]):"Sin datos"})));
   if(!ks.length){card.append(h("p",{class:"empty",text:"Todavía no hay fotos mensuales del ranking."}));return card;}
-  const first=ks[0],last=ks[ks.length-1];
-  const rows=[...P].map(p=>{const a=WH[first][p.id],b=WH[last][p.id];return {p,a,b,d:a!=null&&b!=null?a-b:null};}).sort((x,y)=>(x.b??1e9)-(y.b??1e9));
-  const tb=h("tbody");
-  rows.forEach(r=>tb.append(h("tr",{class:"clk",onclick:()=>jump(r.p.id)},
-    h("td",{},h("div",{style:"font-weight:600;display:flex;align-items:center;gap:7px;white-space:nowrap"},crest(r.p.u,16),h("span",{text:firstTwo(r.p.n)}))),
-    ...ks.map(k=>h("td",{class:"num",style:k===last?"font-weight:700":"color:var(--fg2)",text:WH[k][r.p.id]!=null?rkFmt(WH[k][r.p.id]):"—"})),
-    h("td",{class:"num"},ks.length>1?wArrow(r.d):h("span",{style:"color:var(--fg3)",text:"—"})))));
-  card.append(h("div",{class:"tablewrap"},h("table",{style:`min-width:${300+ks.length*80}px`},h("thead",{},h("tr",{},h("th",{text:"Jugadora"}),...ks.map(k=>h("th",{class:"num",text:whLabel(k)})),h("th",{class:"num",text:"Cambio"}))),tb)));
-  card.append(h("p",{class:"note",style:"margin:12px 4px 0",text:ks.length>1?(isNac()?"Hándicap a final de cada mes; ▲ baja el hándicap (mejora). ":"")+"Puesto WAGR a final de cada mes. ▲ sube posiciones (mejora), ▼ baja. «Cambio» compara el primer mes con el último.":"El histórico empieza este mes. Cada mes se guarda una foto del ranking; a partir del próximo verás la evolución."}));
+  if(!nac&&Object.keys(WAGR_HN).length){const tg=h("label",{class:"rg-tg"},h("input",{type:"checkbox",onchange:ev=>{whNac=ev.target.checked;renderMain();}}),"Incluir a las nacionales");tg.querySelector("input").checked=whNac;card.append(tg);}
+  const val=(src,id,k)=>src[k]&&src[k][id]!=null?src[k][id]:null;
+  const mk=(p,src,isN)=>{const vs=ks.map(k=>val(src,p.id,k)),have=vs.filter(v=>v!=null);const first=have[0]??null,lastv=vs[vs.length-1];return {p,src,isN,b:lastv,d:have.length>1&&lastv!=null?first-lastv:null};};
+  const rows=[...P.map(p=>mk(p,WH,false)),...(withN?(NAC_P||[]).map(p=>mk(p,WAGR_HN,true)).filter(r=>r.b!=null):[])].sort((x,y)=>(x.b??1e9)-(y.b??1e9));
+  const last=ks[ks.length-1],tb=h("tbody");
+  rows.forEach(r=>{const cat=r.isN?nacCat(r.p.id):"";
+    tb.append(h("tr",r.isN?{class:"wh-nac"}:{class:"clk",onclick:()=>jump(r.p.id)},
+    h("td",{},h("div",{style:"font-weight:600;display:flex;align-items:center;gap:7px;white-space:nowrap"},r.isN?h("span",{class:"wh-flag",title:"Nacional",text:"ES"}):crest(r.p.u,16),h("span",{text:firstTwo(r.p.n)+(cat?` (${cat})`:"")}),r.isN?h("span",{class:"wh-tag",text:"Nacional"}):null)),
+    ...rk.map(k=>h("td",{class:"num",style:k===last?"font-weight:700":"color:var(--fg2)",text:val(r.src,r.p.id,k)!=null?rkFmt(val(r.src,r.p.id,k)):"—"})),
+    h("td",{class:"num"},r.d!=null?wArrow(r.d):h("span",{style:"color:var(--fg3)",text:"—"}))));});
+  card.append(h("div",{class:"tablewrap"},h("table",{style:`min-width:${Math.min(300+ks.length*80,230+ks.length*62)}px`},h("thead",{},h("tr",{},h("th",{text:"Jugadora"}),...rk.map(k=>h("th",{class:"num",text:whLabel(k)})),h("th",{class:"num",text:"Cambio"}))),tb)));
+  card.append(h("p",{class:"note",style:"margin:12px 4px 0",text:ks.length>1?(nac?"Hándicap a final de cada mes; ▲ baja el hándicap (mejora). ":"Puesto WAGR a final de cada mes, del más reciente al más antiguo. ▲ sube posiciones (mejora), ▼ baja. «Cambio» compara el primer mes con datos con el último. ")+(withN?"Las nacionales salen con su categoría del Ranking Girl entre paréntesis; su histórico empieza en diciembre de 2026.":""):"El histórico empieza este mes. Cada mes se guarda una foto del ranking; a partir del próximo verás la evolución."}));
   return card;
 }
 function wagrMonthCard(rep){

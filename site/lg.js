@@ -84,14 +84,14 @@
     cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     inf: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',
     tor: '<path d="M7 4h10v4a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/>',
-    exp: '<path d="M2 16l20-8-6 12-3-5zM13 15l3-7"/>'
+    exp: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'
   };
   function tabbar() {
     var s = document.querySelector('header.top .seg[aria-label="Sección"]');
     if (!s || s.dataset.lgTabs) return;
     s.dataset.lgTabs = "1"; s.classList.add("lg-tabs");
     s.querySelectorAll("button").forEach(function (b) {
-      var t = b.textContent.trim(), k = /^Jug/.test(t) ? "jug" : /^Dash/.test(t) ? "dash" : /^Sel/.test(t) ? "sel" : /^Cal/.test(t) ? "cal" : /^Tor/.test(t) ? "tor" : /^Exp/.test(t) ? "exp" : "inf";
+      var t = b.textContent.trim(), k = /^Jug/.test(t) ? "jug" : /^Dash/.test(t) ? "dash" : /^Sel/.test(t) ? "sel" : /^Cal/.test(t) ? "cal" : /^Tor/.test(t) ? "tor" : /^(Exp|Com)/.test(t) ? "exp" : "inf";
       b.innerHTML = '<svg class="lg-ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg><span class="lg-l">' + t + '</span><span class="lg-s" aria-hidden="true">' + t.replace(" 2027", "").replace("Expediciones", "Viajes") + "</span>";
     });
   }

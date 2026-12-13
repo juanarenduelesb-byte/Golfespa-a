@@ -488,7 +488,7 @@ def let_index(estado):
     for y in sorted(years):
         yy = y % 100
         codes = [str(i) for i in list(range(1000, 1300)) + list(range(1700, 2300))]
-        codes += [f"Q{c}{n:02d}" for c in "ABCDEFGH" for n in range(yy - 3, yy + 1)]  # la Escuela 2026 salió como QA24…QF24
+        codes += [f"Q{c}{n:02d}" for c in "ABCDEFGHIJKL" for n in range(yy - 3, yy + 1)]  # la Escuela 2026 salió como QA24…QF24
         jobs += [(y, c) for c in codes]
 
     def one(job):
@@ -540,8 +540,10 @@ def run_temporada_ncaa(auto):
     for r in auto["res"]["ncaa"].values():
         for eid in fuera & set(r):
             del r[eid]
-    for k, ids in list(auto.get("inscr", {}).items()):
-        auto["inscr"][k] = [x for x in ids if x not in fuera]
+    ins = auto.get("inscr", {}).get("ncaa")
+    if isinstance(ins, dict):
+        for pid, ids in ins.items():
+            ins[pid] = [x for x in ids if x not in fuera]
     log(f"Temporada NCAA desde {desde.isoformat()}: {len(fuera)} torneos del verano anteriores quitados")
 
 
@@ -641,6 +643,128 @@ def run_let_scan(cfg, pls, auto, estado):
     run_let({"let": extra}, pls, auto)
 
 
+# ------------------------------------------------------- Circulares de la RFEG
+
+CIRC_URL = "https://media.rfegolf.es/ArticulosDocumentos/CIRCULARES/Circulares%20{y}/cir{n:02d}{yy:02d}.pdf"
+# Grupos que pidió el Comité Femenino (orden = orden en pantalla)
+CIRC_GRUPOS = [
+    ("cand", r"COPA DE ANDALUC"),
+    ("reina", r"REINA|INTERNACIONAL DE ESPA[NÑ]A (AMATEUR )?FEMENINO|LADIES'? AMATEUR CHAMPIONSHIP"),
+    ("sub18", r"ESPA[NÑ]A.*SUB[- ]?18.*FEMENIN|SUB[- ]?18 FEMENIN"),
+    ("ccat", r"COPA DE CATALU"),
+    ("abs", r"EMMA VILLACIEROS|INDIVIDUAL DE ESPA[NÑ]A AMATEUR\s+FEMENINO|ESPA[NÑ]A ABSOLUTO FEMENINO"),
+    ("isp", r"STROKE PLAY.*FEMENIN|LADIES'? AMATEUR STROKE PLAY"),
+    ("rk", r"^(INFORMACI[OÓ]N )?RANKINGS? NACIONAL(ES)? (ABSOLUTO|SUB[- ]?18|GIRL)"),
+]
+
+
+def circ_grupo(t):
+    T = t.upper()
+    if re.search(r"SENIOR|MID[- ]?AMATEUR|PITCH|PROFESIONALES|INTERCLUBES|DOBLES?|BENJAM|ALEV|2ª", T):
+        return "fem"
+    if re.match(r"^(INFORMACI[OÓ]N )?RANKING", T):
+        return "rk"
+    return next((gid for gid, rx in CIRC_GRUPOS if re.search(rx, T)), "fem")
+
+
+def circ_head(url):
+    """Número, título y subtítulo de una circular (primera página)."""
+    import shutil, subprocess, tempfile
+    req = urllib.request.Request(url, headers=UA)
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            data = r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    if not data.startswith(b"%PDF"):
+        return None
+    if not shutil.which("pdftotext"):
+        subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils", shell=True, check=True)
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(data); f.flush()
+        txt = subprocess.run(["pdftotext", "-l", "1", "-layout", f.name, "-"], capture_output=True, text=True).stdout
+    lines = [re.sub(r"[​\s]+", " ", x).strip() for x in txt.splitlines()]
+    lines = [x for x in lines if x and not re.search(r"Arroyo del [Mm]onte|rfegolf\.es|^REAL FEDERACI|^f$", x)]
+    i = next((k for k, x in enumerate(lines) if re.match(r"^(Circular\s*(n[ºo°]\s*)?)?\d{1,3}/20\d\d$", x, re.I)), -1)
+    body = lines[i + 1:] if i >= 0 else lines
+    tit, sub = [], []
+    for x in body[:8]:
+        if re.match(r"^(LUGAR|FECHAS?|INSCRIPCI|El |La |Los |Las |Se |Con )", x) or len(tit) >= 3:
+            break
+        (tit if (x.upper() == x or x.startswith("“") or not tit) and not re.search(r"\d{1,2} ?[-–a] ?\d{1,2} de \w+ de 20\d\d|Puntuable|Prueba puntuable", x) else sub).append(x)
+    return {"t": " ".join(tit)[:180], "s": " · ".join(sub)[:180]}
+
+
+def run_circulares(auto, estado):
+    """Circulares de la RFEG: lee el título de cada una (una sola vez) y guarda las del golf femenino, agrupadas."""
+    cache = estado.setdefault("circ", {})
+    years = [TODAY.year - 1, TODAY.year] + ([TODAY.year + 1] if TODAY.month >= 11 else [])
+    nuevas = 0
+    for y in years:
+        yy = y % 100
+        known = [int(k.split("-")[1]) for k, v in cache.items() if k.startswith(f"{y}-") and v]
+        n, miss = 1, 0
+        while miss < 6 and n < 200:
+            k = f"{y}-{n}"
+            if k in cache and (cache[k] or n < max(known or [0])):
+                n += 1
+                continue
+            url = CIRC_URL.format(y=y, n=n, yy=yy)
+            try:
+                h = circ_head(url)
+            except Exception as e:
+                log(f"Circular {n}/{y}: {e}")
+                h = None
+            if h:
+                cache[k] = dict(h, url=url)
+                nuevas += 1
+                miss = 0
+                known.append(n)
+            else:
+                cache[k] = None if n < max(known or [0]) else cache.get(k)
+                miss += 1
+            n += 1
+    out = []
+    for k, v in cache.items():
+        if not v:
+            continue
+        y, n = map(int, k.split("-"))
+        full = (v["t"] + " " + v["s"]).upper()
+        if not re.search(r"FEMENIN|REINA|DAMAS|LADIES|GIRL|CTAF", full):
+            continue
+        g = circ_grupo(v["t"])
+        out.append({"id": f"c{n}_{y}", "n": f"Circular {n}/{y}", "y": y, "k": n, "t": v["t"].title() if v["t"].upper() == v["t"] else v["t"], "s": v["s"], "url": v["url"], "g": g})
+    # Además, los documentos que enlaza la página del Comité Femenino (código de conducta, rankings, normas…)
+    try:
+        page = fetch("https://rfegolf.es/comite/femenino")
+        seen = {x["url"].split("/")[-1].lower() for x in out}
+        for m in re.finditer(r'<a[^>]+href="(https?://[^"]+\.pdf)"[^>]*>(.*?)</a>', page, re.S):
+            url = html.unescape(m.group(1))
+            fn = url.split("/")[-1].lower()
+            t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", m.group(2)))).strip().replace("\\'", "'").replace("\\", "")
+            t = re.sub(r"\s*(circular-20\d\d|Circulares 20\d\d|\d\d/20\d\d)$", "", t).strip()
+            if len(t) < 6 or fn in seen or re.search(r"FFDDEE|CSD|Palmar|violencia|Resoluci|Solheim%20Cup%202024|bienvenida", url, re.I) or re.fullmatch(r"cir\d+", t, re.I):
+                continue
+            seen.add(fn)
+            mm = re.match(r"CIRCULAR (\d+)/(20\d\d)\s*(.*)$", t, re.I)
+            cu = re.search(r"/cir(\d{2,3})(\d\d)\.pdf$", url, re.I)
+            if not mm and cu:
+                mm = re.match(r"(\d+)/(\d+)\s*(.*)$", f"{int(cu.group(1))}/20{cu.group(2)} {t}")
+            y = int(mm.group(2)) if mm else int((re.search(r"(20\d\d)", t) or re.search(r"(20\d\d)", url) or [0, 0])[1])
+            g = circ_grupo(t)
+            if g == "fem" and not mm:
+                g = "norm"
+            out.append({"id": "w" + re.sub(r"[^a-z0-9]", "", fn)[:40], "n": f"Circular {mm.group(1)}/{y}" if mm else "Comité Femenino",
+                        "y": y, "k": int(mm.group(1)) if mm else 0, "t": (mm.group(3) or t) if mm else t, "s": "", "url": url, "g": g})
+    except Exception as e:
+        log(f"Comité Femenino: {e}")
+    out.sort(key=lambda x: (-x["y"], -x["k"]))
+    auto["circ"] = out
+    log(f"Circulares RFEG: {nuevas} nuevas leídas, {len(out)} del golf femenino")
+
+
 # ------------------------------------------------------------------- WAGR
 
 def run_wagr(pls, auto):
@@ -661,7 +785,19 @@ def run_wagr(pls, auto):
             auto["wagr"][p["id"]] = hits[0]["rankThisWeek"]
             snap[p["id"]] = hits[0]["rankThisWeek"]
             n += 1
-    log(f"WAGR: {len(L)} españolas en el ranking, {n} jugadoras NCAA actualizadas")
+    # Nacionales también (para compararlas con las de la NCAA en el histórico): nombre completo y una sola coincidencia
+    snapn = auto.setdefault("whn", {}).setdefault(ym, {})
+    m = 0
+    for p in pls:
+        if p["mode"] != "nac" or any(q["mode"] == "ncaa" and q["n"] == p["n"] for q in pls):
+            continue
+        hits = [x for x in L if strict_person(p["n"], x["playerFullName"])]
+        if len(hits) > 1:
+            hits = [x for x in hits if strict_person(p["n"], x["playerFullName"], full=True)]
+        if len(hits) == 1:
+            snapn[p["id"]] = hits[0]["rankThisWeek"]
+            m += 1
+    log(f"WAGR: {len(L)} españolas en el ranking, {n} jugadoras NCAA y {m} nacionales actualizadas")
 
 
 # --------------------------------------------------------- RFEG (livegolfscoring)
@@ -1047,6 +1183,9 @@ def main():
         del auto["res"]["nac"][pid]  # limpia resultados nacionales de quien no es nacional
     log(f"Web: {sum(p['mode']=='ncaa' for p in pls)} jugadoras NCAA, {sum(p['mode']=='nac' for p in pls)} nacionales, {len(sched)} calendarios de universidad")
 
+    for md in ("ncaa", "nac"):  # inscripciones: {modo: {jugadora: [torneos]}}
+        if not isinstance(auto.setdefault("inscr", {}).get(md, {}), dict):
+            auto["inscr"][md] = {}
     merge_dups(sched, auto)
     for name, fn in [("Clippd", lambda: run_clippd(cfg, pls, sched, auto, estado)),
                      ("LET", lambda: run_let(cfg, pls, auto)),
@@ -1057,6 +1196,7 @@ def main():
                      ("RFEG torneos", lambda: run_rfeg_scan(pls, auto, estado)),
                      ("WAGR torneos", lambda: daily(estado, "wagr_torneos", lambda: run_wagr_events(pls, auto, estado, sched))),
                      ("Temporada NCAA", lambda: run_temporada_ncaa(auto)),
+                     ("Circulares", lambda: daily(estado, "circulares", lambda: run_circulares(auto, estado))),
                      ("Ranking Sub-18", lambda: daily(estado, "ranking_sub18", lambda: run_rank_girl(pls, auto)))]:
         try:
             fn()
