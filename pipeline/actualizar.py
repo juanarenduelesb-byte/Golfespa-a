@@ -939,7 +939,7 @@ def run_wagr_events(pls, auto, estado, sched=None):
 def run_rank_girl(pls, auto):
     t = fetch("https://rfegolf.es/competiciones/rankings-golf")
     cards = []
-    for m in re.finditer(r'eqf-doc-date">(\d\d)/(\d\d)/(\d{4})</span>.{0,400}?eqf-doc-title">(Ranking Nacional Sub-18 Femenino[^<]*)</span>.{0,2500}?href="(https://media\.rfegolf\.es/[^"]+\.pdf)"', t, re.S):
+    for m in re.finditer(r'eqf-doc-date">(\d\d)/(\d\d)/(\d{4})</span>.{0,400}?eqf-doc-title">(Ranking Nacional Sub-18 Femenino[^<]*)</span>.{0,2500}?href="(https://(?:media\.)?rfegolf\.es/[^"]+\.pdf)"', t, re.S):
         cards.append((date(int(m.group(3)), int(m.group(2)), int(m.group(1))), html.unescape(m.group(4)).strip(), m.group(5)))
     if not cards:
         raise ValueError("no encuentro el ranking en rfegolf.es")
@@ -948,7 +948,7 @@ def run_rank_girl(pls, auto):
     title_txt = title.replace(" - ", " · ")
     cur = auto.get("rank_girl") or {}
     page = (SITE / "index.html").read_text(encoding="utf-8")
-    if (cur.get("t") == title_txt and cur.get("d") == d_txt) or (f't:"{title_txt}",d:"{d_txt}"' in page and not cur):
+    if (cur.get("t") == title_txt and cur.get("d") == d_txt) or ((f't:"{title_txt}",d:"{d_txt}"' in page or f'"t":"{title_txt}","d":"{d_txt}"' in page) and not cur):
         return
     import subprocess, tempfile
     with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
@@ -961,7 +961,7 @@ def run_rank_girl(pls, auto):
     rows, last = [], None
     tc = lambda s: " ".join(w[:1].upper() + w[1:].lower() if not w.isdigit() else w for w in s.split())
     for line in txt.splitlines():
-        m = re.match(r"^\s*(\d+)?\s+([A-ZÁÉÍÓÚÑÜ][A-ZÁÉÍÓÚÑÜa-záéíóúñü' \-]+),\s+(.+?)\s{2,}(Girl|Cadete|Infantil|Alev\w+|Benjam\w+)\s+\d", line)
+        m = re.match(r"^\s*(\d+)?\s+([A-ZÁÉÍÓÚÑÜ][A-ZÁÉÍÓÚÑÜa-záéíóúñü' \-]+),\s+(.+?)\s{2,}(Girl|Cadete|Infantil|Alev\w+|Benjam\w+)\s*(\d)?\s+(\d{4})\s", line)
         if not m:
             continue
         nums = re.findall(r"\b(\d+)\s*$", line)
@@ -975,10 +975,17 @@ def run_rank_girl(pls, auto):
                 rows[-1][0] = "T" + rows[-1][0]
         name = tc(m.group(3).strip()) + " " + "-".join(tc(x) for x in m.group(2).strip().split("-"))
         pid = next((p["id"] for p in pls if p["mode"] == "nac" and same_person(p["n"], name)), None)
-        rows.append([pos, name, int(nums[0]), pid])
+        rows.append([pos, name, int(nums[0]), pid, (m.group(4) + " " + (m.group(5) or "")).strip(), int(m.group(6))])
     if len(rows) < 10:
         raise ValueError(f"el PDF del ranking solo dio {len(rows)} filas")
-    auto["rank_girl"] = {"t": title_txt, "d": d_txt, "src": pdf, "next": "", "rows": rows}
+    # Torneos que puntúan: la 2.ª línea de la cabecera del PDF los lista separados por varios espacios
+    evs = []
+    for line in txt.splitlines()[:6]:
+        parts = [x.strip() for x in re.split(r"\s{3,}", line.strip()) if x.strip()]
+        if len(parts) >= 3 and not any(re.search(r"RANKING|Puesto|VBSP|Cat\.|Score", x) for x in parts):
+            evs = parts
+            break
+    auto["rank_girl"] = {"t": title_txt, "d": d_txt, "src": pdf, "next": "", "rows": rows, "ev": evs}
     log(f"Ranking Sub-18: {title_txt} ({d_txt}), {len(rows)} jugadoras; top 3: {[r[1] for r in rows[:3]]}")
 
 def daily(estado, key, fn):

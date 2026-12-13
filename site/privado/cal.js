@@ -608,6 +608,7 @@ window.CalPage = function (C) {
   }
 
   /* ---------- portada: calendario + mapa de encaje ---------- */
+  let calF = "all";
   function overview(pool, $app, shell, bindShell) {
     const evs = D.events.slice().sort((a, b) => a.a.localeCompare(b.a));
     const next = evs.find(e => daysTo(e.b) >= 0);
@@ -630,8 +631,35 @@ window.CalPage = function (C) {
           ${(() => { const b = rows.slice().sort((x, y) => y.adv - x.adv)[0]; return b && b.adv >= 0.15 ? `<div class="evf"><span class="muted">El campo premia el juego de</span> <span class="pp alt">${avatar(b.p, b.mode, "xs")}${esc(short(b.p.n))} <b>−${b.adv.toFixed(1).replace(".", ",")} golpes</b></span></div>` : ""; })()}
         </div><span class="go" aria-hidden="true">›</span></a>`;
     });
+    /* Nacional: el año entero en una sola línea de tiempo. Los torneos con ficha de campo (cal27.js) llevan su tarjeta completa;
+       el resto del calendario de la Federación, los internacionales habituales y las selecciones, una tarjeta sencilla. */
+    const full = pool === "nac" && (J.cal || []).length;
+    if (!full) calF = "all";
+    const SAME = { bon27: "patsy27", ela27: "elac27" };
+    const KN = { rfeg: "Federación", int: "Internacional", eq: "Selección" };
+    const XN = { por: "Portugal", fra: "Francia", reina: "Copa de la Reina" };
+    let items = data.map((x, i) => ({ a: x.ev.a, k: "eq", rk: x.ev.id === "reina27", x: x.ev.id === "reina27" ? "reina" : "", html: cards[i], rich: x.ev.id }));
+    if (full) {
+      const rich = new Set(data.map(x => x.ev.id));
+      items.forEach(it => { const l = J.cal.find(e => e.id === it.rich || SAME[e.id] === it.rich); if (l) { it.k = l.k; it.rk = !!l.rk; it.x = l.x; } });
+      J.cal.forEach(e => {
+        if (rich.has(e.id) || rich.has(SAME[e.id])) return;
+        const [, m, da] = e.a.split("-").map(Number), [, mb, db] = e.b.split("-").map(Number), d = daysTo(e.a), past = daysTo(e.b) < 0;
+        const tags = `<span class="tg tg-${e.k}">${KN[e.k] || "Federación"}</span>${e.rk ? `<span class="tg tg-rk">Puntúa Ranking Girl</span>` : ""}${e.x ? `<span class="tg tg-x">Expedición</span>` : ""}`;
+        const inner = `<div class="evd"><b>${da}${db !== da || mb !== m ? `–${db}` : ""}</b><span>${MES[m - 1]}${mb !== m ? `–${MES[mb - 1]}` : ""}</span></div>
+          <div class="evb"><div class="evt">${!past && d >= 0 && d <= 30 ? `<span class="nx">En ${d} días</span>` : ""}<b>${esc(e.n)}</b></div>
+          <div class="evs">${esc(e.loc)}</div><div class="evm">${tags}</div></div>`;
+        items.push({ a: e.a, k: e.k, rk: !!e.rk, x: e.x, html: e.x ? `<a class="evc card glass lite${past ? " past" : ""}" href="#/nac/exp/${e.x}">${inner}<span class="go" aria-hidden="true">›</span></a>` : `<div class="evc card glass lite${past ? " past" : ""}">${inner}</div>` });
+      });
+      items.forEach(it => { if (it.rich && !/class="tg /.test(it.html)) it.html = it.html.replace('<div class="evm">', `<div class="evm"><span class="tg tg-${it.k}">${KN[it.k]}</span>${it.rk ? `<span class="tg tg-rk">Puntúa Ranking Girl</span>` : ""}${it.x ? `<span class="tg tg-x">Expedición</span>` : ""}`); });
+      items.sort((x, y) => x.a.localeCompare(y.a));
+    }
+    const FL = [["all", "Todo"], ["rfeg", "Federación"], ["int", "Internacionales"], ["eq", "Selecciones"], ["rk", "Puntúan ranking"], ["x", "Expediciones"]];
+    const pass = it => calF === "all" || (calF === "rk" ? it.rk : calF === "x" ? !!it.x : it.k === calF);
+    const shown = items.filter(pass);
     /* agrupar por mes para que se lea como un calendario */
-    let lastM = -1; const timeline = data.map((x, i) => { const m = +x.ev.a.split("-")[1]; const h = m !== lastM ? `<div class="mo">${MESL[m - 1]}</div>` : ""; lastM = m; return h + cards[i]; }).join("");
+    let lastM = -1; const timeline = shown.map(it => { const m = +it.a.split("-")[1]; const h = m !== lastM ? `<div class="mo">${MESL[m - 1]}</div>` : ""; lastM = m; return h + it.html; }).join("") || `<p class="muted">No hay torneos de este tipo en 2027.</p>`;
+    const chips = full ? `<div class="calf seg" role="group" aria-label="Filtrar torneos">${FL.map(([k, t]) => `<button data-cf="${k}" aria-pressed="${calF === k}">${t} <small>${items.filter(it => k === "all" || (k === "rk" ? it.rk : k === "x" ? !!it.x : it.k === k)).length}</small></button>`).join("")}</div>` : "";
 
     const advTxt = v => (Math.abs(v) < 0.15 ? "=" : `${v > 0 ? "−" : "+"}${Math.abs(v).toFixed(1).replace(".", ",")}`);
     const advCol = v => (Math.abs(v) < 0.15 ? "transparent" : v > 0 ? `color-mix(in srgb, var(--good) ${Math.min(70, Math.round(v * 90))}%, transparent)` : `color-mix(in srgb, var(--bad) ${Math.min(70, Math.round(-v * 90))}%, transparent)`);
@@ -643,17 +671,19 @@ window.CalPage = function (C) {
 
     const html = `<section class="card glass">
         <div class="eyebrow">Temporada 2027</div><h2>Calendario 2027</h2>
-        <div class="muted">Los torneos importantes del año, cómo es cada campo y a qué jugadora le encaja mejor según sus Excel.</div>
+        <div class="muted">${full ? "Todo el año: el calendario de la Federación, los internacionales que suelen jugar y las selecciones. Los torneos con ficha de campo dicen además a qué jugadora le encaja mejor según sus Excel." : "Los torneos importantes del año, cómo es cada campo y a qué jugadora le encaja mejor según sus Excel."}</div>
         <div class="kpis" style="margin-top:18px">
           <div class="kpi"><div class="l">Próximo</div><div class="v sm">${next ? esc(next.short) : "—"}</div><div class="s">${next ? `${range(next.a, next.b)} · ${daysTo(next.a) > 0 ? `en ${daysTo(next.a)} días` : "esta semana"}` : ""}</div></div>
-          <div class="kpi"><div class="l">Torneos</div><div class="v">${evs.length}</div><div class="s">${evs.filter(e => /equipos/i.test(e.cat)).length} por equipos · ${evs.filter(e => /^Match/.test(e.cat)).length} matches · ${evs.filter(e => e.cat === "Individual").length} individuales</div></div>
+          ${full ? `<div class="kpi"><div class="l">Torneos</div><div class="v">${items.length}</div><div class="s">${items.filter(i => i.k === "rfeg").length} de la Federación · ${items.filter(i => i.k === "int").length} internacionales · ${items.filter(i => i.k === "eq").length} selecciones</div></div>` : `<div class="kpi"><div class="l">Torneos</div><div class="v">${evs.length}</div><div class="s">${evs.filter(e => /equipos/i.test(e.cat)).length} por equipos · ${evs.filter(e => /^Match/.test(e.cat)).length} matches · ${evs.filter(e => e.cat === "Individual").length} individuales</div></div>`}
           <div class="kpi"><div class="l">Campo más largo</div><div class="v sm">${esc(longest.K.c.l.split(" · ")[0])}</div><div class="s">${nf(longest.K.tee.tot)} m · par ${longest.K.par}</div></div>
           <div class="kpi"><div class="l">Jugadoras analizadas</div><div class="v">${plist.length}</div><div class="s">con 3 vueltas o más en sus Excel${pool === "all" ? "" : ` (${pool === "ncaa" ? "NCAA" : "Nacional"})`}</div></div>
         </div></section>
+      ${chips}
       <div class="calov"><div class="tl">${timeline}</div></div>
       ${heat}`;
     $app.innerHTML = shell("cal", html);
     bindShell();
+    $app.querySelectorAll("[data-cf]").forEach(b => b.addEventListener("click", () => { calF = b.dataset.cf; const y = scrollY; overview(pool, $app, shell, bindShell); scrollTo(0, y); }));
   }
 
   function render(pool, id, focus, $app, shell, bindShell) {

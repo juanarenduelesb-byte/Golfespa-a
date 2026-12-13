@@ -10,8 +10,8 @@ vm.createContext(ctx);
 /* se cargan también los resultados automáticos (auto.js), igual que en la web pública */
 const autoF = path.join(root, "site/auto.js");
 if (fs.existsSync(autoF)) vm.runInContext(fs.readFileSync(autoF, "utf8"), ctx);
-vm.runInContext(main.slice(0, cut) + ";globalThis.__={P,NAC_P,U,PHOTOS,NAC,S,PAR,NAC_EV};", ctx);
-const { P, NAC_P, U, PHOTOS, NAC, S, PAR, NAC_EV } = ctx.__;
+vm.runInContext(main.slice(0, cut) + ";globalThis.__={P,NAC_P,U,PHOTOS,NAC,S,PAR,NAC_EV,NAC_CAL:typeof NAC_CAL!=='undefined'?NAC_CAL:[],RANK_GIRL:typeof RANK_GIRL!=='undefined'?RANK_GIRL:null};", ctx);
+const { P, NAC_P, U, PHOTOS, NAC, S, PAR, NAC_EV, NAC_CAL, RANK_GIRL } = ctx.__;
 const ncaaIds = new Set(P.map(p => p.id)), ncaaNames = new Set(P.map(p => p.n.toLowerCase()));
 const out = {
   ncaa: P.map(p => ({ id: p.id, n: p.n, u: p.u, uni: U[p.u] ? U[p.u].s : p.u, col: U[p.u] ? U[p.u].col : "#0a6b76", cls: p.cls || "", home: p.home || "", wagr: p.wagr || null })),
@@ -40,6 +40,18 @@ function pubRounds(p, mode) {
 }
 P.forEach(p => { const l = pubRounds(p, "ncaa"); if (l.length) out.res["ncaa:" + p.id] = l; });
 NAC_P.filter(p => out.nac.some(q => q.id === p.id)).forEach(p => { const l = pubRounds(p, "nac"); if (l.length) out.res["nac:" + p.id] = l; });
+/* calendario Nacional 2027 (el mismo de la web pública) y puesto de cada nacional en cada torneo (para las expediciones) */
+out.cal = NAC_CAL.filter(e => e.a >= "2027-01-01").map(e => ({ id: e.id, n: e.n, a: e.a, b: e.b, loc: e.loc, k: e.k || "rfeg", rk: e.rk ? 1 : 0, x: e.x || "" }));
+out.pos = {};
+NAC_P.filter(p => out.nac.some(q => q.id === p.id)).forEach(p => {
+  const o = {};
+  for (const [eid, r] of Object.entries(p.res || {})) { if (!r) continue; const t = { p: r.pos || "" }; if (r.note) t.n = r.note; if (r.match) t.m = r.match; if (r.tp != null) t.tp = r.tp; o[eid] = t; }
+  (p.ev || []).forEach(eid => { if (!o[eid]) o[eid] = { p: "" }; });
+  if (Object.keys(o).length) out.pos[p.id] = o;
+});
+/* Ranking Girl RFEG en vigor (el de auto.js si lo hay): puesto y puntos de cada nacional, para convocar expediciones */
+const RG = (ctx.AUTO && ctx.AUTO.rank_girl && ctx.AUTO.rank_girl.rows && ctx.AUTO.rank_girl.rows.length) ? ctx.AUTO.rank_girl : RANK_GIRL;
+out.rk = RG ? { t: RG.t, d: RG.d, by: Object.fromEntries(RG.rows.filter(r => r[3]).map(r => [r[3], [r[0], r[2]]])) } : null;
 const txt = "/* Lo genera pipeline/jugadoras.mjs a partir de index.html. No editar a mano. */\nwindow.JUG=" + JSON.stringify(out) + ";\n";
 fs.mkdirSync(path.join(root, "site/privado"), { recursive: true });
 const f = path.join(root, "site/privado/jugadoras.js");

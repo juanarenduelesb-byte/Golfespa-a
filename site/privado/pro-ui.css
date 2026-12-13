@@ -576,3 +576,48 @@ html.rfeg .rec-hud .seg.rt-tabs{background:rgba(255,255,255,.14)!important}
 }
 .tr-f{display:flex;flex-wrap:wrap;max-width:100%}
 @media (max-width:700px){.tr-f button{padding:7px 10px}}
+
+/* calendario completo (Nacional) */
+.calf{margin:14px 0 2px;flex-wrap:wrap}.calf small{opacity:.6;font-weight:600;margin-left:2px}
+.evc.lite{display:flex;flex-direction:row;align-items:center;gap:20px;padding:14px 22px;cursor:default}
+a.evc.lite{cursor:pointer}
+.evc.lite .evt b{font-size:15.5px}
+.evc.past{opacity:.55}
+.evm .tg{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px}
+.evm .tg-rfeg{background:color-mix(in srgb,#c8102e 14%,transparent);color:var(--fg)}
+.evm .tg-int{background:color-mix(in srgb,#1d6fb8 16%,transparent);color:var(--fg)}
+.evm .tg-eq{background:color-mix(in srgb,#b08900 18%,transparent);color:var(--fg)}
+.evm .tg-rk{background:var(--good-soft);color:var(--fg)}
+.evm .tg-x{background:var(--accent);color:var(--on-accent)}
+@media(max-width:640px){.evc.lite,a.evc{gap:12px;padding:12px 14px!important}.evd{min-width:52px;padding-right:10px}.evd b{font-size:19px}}
+
+/* expediciones */
+.xp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin:14px 0}
+a.xp{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:var(--fg);border:1.5px solid transparent;transition:border-color .15s,transform .15s}
+a.xp:hover{border-color:var(--accent);transform:translateY(-1px)}a.xp.next{border-color:var(--accent)}
+.xp-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.xp-top h3{margin:2px 0 0;font-size:18px}
+.xp-d{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:58px;padding:6px 10px;border-radius:14px;background:var(--accent-soft);flex:none}
+.xp-d b{font-size:22px;line-height:1;font-variant-numeric:tabular-nums}.xp-d small{font-size:10.5px;color:var(--fg2);font-weight:650}
+.xp-d.big{min-width:76px}.xp-d.big b{font-size:30px}
+.xp-chips{display:flex;flex-wrap:wrap;gap:6px}.xp-chips span{font-size:11.5px;font-weight:650;padding:3px 10px;border-radius:999px;background:var(--line);color:var(--fg2)}
+.xp-chips .st-plan{background:color-mix(in srgb,#b08900 18%,transparent);color:var(--fg)}
+.xp-chips .st-conv{background:var(--accent-soft);color:var(--fg)}.xp-chips .st-cerr{background:var(--good-soft);color:var(--fg)}
+.xp-av{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.xp-last{font-size:12.5px;color:var(--fg)}
+.xp-conv{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.xp-conv li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:12px;background:var(--line)}
+.xp-conv li small{display:block;font-size:11.5px}
+.xp-conv .sub{font-size:12px;font-weight:600;color:var(--fg2);display:inline-flex;gap:6px;align-items:center;white-space:nowrap;margin-left:auto}
+.icon-btn.sm{width:28px;height:28px;font-size:18px;flex:none}
+.xp-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px}
+.xp-form .fld,.card>.fld{margin:0}.fld>span{font-size:12px;font-weight:600;color:var(--fg2)}
+textarea.inp{resize:vertical;min-height:90px;font:inherit}
+.xp-save{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:10px 14px;border-radius:16px;margin:14px 0}
+.xp-save .muted{margin-right:auto;font-size:12.5px}
+.btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--fg2)}
+.xp-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin:0 0 12px}
+.xp-facts>div{padding:10px 12px;border-radius:12px;background:var(--line)}.xp-facts span{display:block;font-size:11.5px;color:var(--fg2)}.xp-facts b{font-size:13.5px}
+table.tbl td,table.tbl th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}table.tbl .n{text-align:right;white-space:nowrap}
+@media(max-width:760px){.xp-save{position:static}}
+.card .seg.xp-est{flex-wrap:wrap;max-width:100%}
+@media(max-width:640px){.xp-grid{grid-template-columns:1fr}.xp-conv li{flex-wrap:wrap}.xp-conv .sub{margin-left:38px}}
