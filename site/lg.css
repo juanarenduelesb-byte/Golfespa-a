@@ -22,6 +22,7 @@ html.lg.lg-refract header.top.glass,html.lg.lg-refract .side.glass,html.lg.lg-re
 }
 /* brillo especular arriba */
 html.lg header.top.glass,html.lg .side.glass,html.lg .btn,html.lg .icon-btn,html.lg .lg-thumb{position:relative;isolation:isolate}
+@media (min-width:901px){html.lg .side.glass{position:sticky}}
 html.lg .btn::after,html.lg .icon-btn::after,html.lg .lg-thumb::after,html.lg header.top.glass::after,html.lg .side.glass::after{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
   background:radial-gradient(120% 90% at 50% -30%,var(--lg-gloss),transparent 55%);opacity:.9;mix-blend-mode:soft-light}
