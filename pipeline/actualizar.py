@@ -523,6 +523,28 @@ def let_name(ev, code, y):
     return f"{n} (LET)" if "LET" not in n else n
 
 
+def ncaa_desde():
+    """La temporada NCAA empieza en septiembre."""
+    return date(TODAY.year if TODAY.month >= 9 else TODAY.year - 1, 9, 1)
+
+
+def run_temporada_ncaa(auto):
+    """Quita a las de la NCAA los torneos detectados del verano anterior a la temporada (junio-agosto): son de
+    la temporada pasada. Vale para cualquier fuente (WAGR, LET). Los del calendario de la universidad no se tocan."""
+    desde = ncaa_desde()
+    fuera = set()
+    for lst in auto["ev"]["ncaa"].values():
+        keep = [x for x in lst if not (x.get("det") and d(x["a"]) < desde)]
+        fuera |= {x["id"] for x in lst if x not in keep}
+        lst[:] = keep
+    for r in auto["res"]["ncaa"].values():
+        for eid in fuera & set(r):
+            del r[eid]
+    for k, ids in list(auto.get("inscr", {}).items()):
+        auto["inscr"][k] = [x for x in ids if x not in fuera]
+    log(f"Temporada NCAA desde {desde.isoformat()}: {len(fuera)} torneos del verano anteriores quitados")
+
+
 def run_manual(cfg, pls, auto):
     """Torneos apuntados a mano en fuentes.json («manual») para jugadoras concretas, cuando se sabe que juegan pero
     la fuente aún no lo publica (p. ej. la Escuela del LET antes de que salgan las listas). En cuanto la web detecta
@@ -886,6 +908,7 @@ def run_wagr_events(pls, auto, estado, sched=None):
     n = 0
     # NCAA: lo que juegan fuera de la universidad. Un torneo de WAGR que coincide en fechas (±2 días) con uno del
     # calendario de su universidad es el universitario y ya está; también se saltan los que se llaman «collegiate».
+    desde = ncaa_desde()
     for p in [p for p in pls if p["mode"] == "ncaa"]:
         hit = [x for x in L if strict_person(p["n"], x["playerFullName"])]
         if len(hit) > 1:
@@ -896,7 +919,6 @@ def run_wagr_events(pls, auto, estado, sched=None):
         prof = f"https://www.wagr.com/playerprofile/{w['playerProfileLink']}"
         evs = fetch_json(f"{WAGR_API}/playerprofile/getPlayerEvents?profileId={w['playerId']}&tab=All&pageSize=80&pageNumber=1").get("playerProfileEvents", [])
         uni = list((sched or {}).get(p["u"], [])) + [x for x in auto["ev"]["ncaa"].get(p["u"], []) if not x.get("det")]
-        desde = date(TODAY.year if TODAY.month >= 6 else TODAY.year - 1, 6, 1)  # verano anterior a la temporada NCAA
         mine = auto["res"]["ncaa"].setdefault(p["id"], {})
         for e in evs:
             info = evinfo.get(e["eventId"])
@@ -1034,6 +1056,7 @@ def main():
                      ("RFEG", lambda: run_lgs(cfg, pls, auto)),
                      ("RFEG torneos", lambda: run_rfeg_scan(pls, auto, estado)),
                      ("WAGR torneos", lambda: daily(estado, "wagr_torneos", lambda: run_wagr_events(pls, auto, estado, sched))),
+                     ("Temporada NCAA", lambda: run_temporada_ncaa(auto)),
                      ("Ranking Sub-18", lambda: daily(estado, "ranking_sub18", lambda: run_rank_girl(pls, auto)))]:
         try:
             fn()
