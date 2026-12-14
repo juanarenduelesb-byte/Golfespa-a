@@ -88,7 +88,8 @@
       });
       /* mapa */
       const M = await mapImg(d.uni);
-      if (M) { const mw = 400, mh = mw * M.height / M.width, my = Math.min(W - mh - 26, Math.max(y + 6, 830)); c.drawImage(M, 40, my, mw, mh); }
+      /* el mapa va debajo de los datos, nunca encima: si falta sitio, se hace más pequeño */
+      if (M) { const r = M.height / M.width, top = y - 24, mh = Math.max(120, Math.min(250, W - 22 - top)), mw = Math.min(440, mh / r); c.drawImage(M, 40, Math.max(top, W - 22 - mw * r), mw, mw * r); }
     }
 
     function missing(pid) { const d = D(pid), m = []; if (!d.foto) m.push("foto"); if (!d.dob) m.push("fecha de nacimiento"); if (!d.padres) m.push("padres"); if (!d.coach) m.push("entrenador"); if (!d.uni) m.push("universidad (o TBC)"); return m; }
