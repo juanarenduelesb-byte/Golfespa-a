@@ -135,7 +135,7 @@
           <button data-go="#/${m}/cal" aria-pressed="${active === "cal"}">Calendario 2027</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/informe" aria-pressed="${active === "inf"}">Informe</button>
           <button data-go="#/${m === "all" ? "ncaa" : m}/torneos" aria-pressed="${active === "tor"}" title="Torneos que la web ha encontrado sola: elegir cuáles puntúan">Torneos</button>
-          ${m === "nac" ? `<button data-go="#/nac/comite" aria-pressed="${active === "com" || active === "exp"}" title="Expediciones, circulares y reglamentos, cromos">Comité</button>` : ""}
+          ${m === "nac" ? `<button data-go="#/nac/docs" aria-pressed="${active === "com" || active === "exp"}" title="Expediciones, circulares y reglamentos, cromos">Comité</button>` : ""}
         </div>
         <div class="right">
           <a class="btn sm" href="/">Web pública</a>
@@ -374,6 +374,8 @@
   /* mapa de EE. UU. con su universidad: la de la NCAA, o la que tenga apuntada en su cromo (nacionales) */
   async function fillMap(m, p) {
     const box = document.getElementById("pmap"); if (!box || !window.USMAP) return;
+    /* nacionales: la foto de su cromo (va detrás del inicio de sesión) en lugar de las iniciales */
+    if (m === "nac" && CROM && CROM.fotoOf) CROM.fotoOf(p.id).then(src => { const av = document.querySelector(".card .av.lg"); if (src && av && !av.querySelector("img") && document.body.contains(av)) { av.innerHTML = `<img src="${src}" alt="">`; } }).catch(() => {});
     const uni = m === "ncaa" ? (p.u || p.uni) : (CROM ? await CROM.uniOf(p.id) : "");
     const k = window.USMAP.key(uni);
     if (!k || !document.body.contains(box)) return;
@@ -555,7 +557,7 @@
   const pfmt = (x, d, u) => x == null ? "—" : f(x, d) + u;
   function pdfCmp(k, x, against) {
     const o = x && x[against]; if (!x || x.res == null || o == null) return "";
-    const d = x.res - o; if (Math.abs(d) < 1e-9) return `<span class="muted">=</span>`;
+    const d = x.res - o; if (Math.abs(d) < 1e-9) return `<span class="muted">(igual)</span>`;
     const good = LOWK.has(k) ? d < 0 : d > 0;
     return `<span class="${good ? "good" : "bad"}">${d > 0 ? "+" : "−"}${f(Math.abs(d), k === "score" || k === "3p" || k === "sgp" ? 2 : 1)}</span>`;
   }
@@ -610,6 +612,10 @@
       } catch (e) { if (e.message !== "401") { alert("No se ha podido guardar: " + e.message); btn.disabled = false; btn.textContent = "Guardar resumen"; } }
     });
   }
+  /* valores y etiquetas del PDF de RFEG Golf Stats, en formato español y con mayúscula inicial */
+  const pv = v => v == null ? "" : String(v).replace(/(\d)\.(\d)/g, "$1,$2").replace(/\s+%/g, "%").replace(/\s*\/\s*/g, " / ");
+  const lab = l => { const t = String(l || "").trim(); if (/^Score 1\/2$/i.test(t)) return "Score medio"; return t.charAt(0).toUpperCase() + t.slice(1).replace(/\bPutts\b/g, "putts").replace(/^Conversion/, "Conversión"); };
+  const tcol = g => /^Temp/i.test(String((g.cols || [])[2] || "")); /* la flecha solo donde la 3.ª columna es la media de la temporada */
   function renderPdfReport(m, rep) {
     const p = pById(m, rep.pid) || { id: rep.pid, n: rep.pid }, D = rep.data, S = D.sum || {}, meta = D.meta || {};
     document.title = `${p.n} · ${rep.period}`;
@@ -617,10 +623,10 @@
       const res = RFEG.num(r.v[0]), ref = RFEG.num(r.v[1]), tmp = RFEG.num(r.v[2]);
       const bR = RFEG.better(sec, g.title, r.l, res, ref), bT = RFEG.better(sec, g.title, r.l, res, tmp);
       const cls = bR > 0 ? "good" : bR < 0 ? "bad" : "";
-      return `<tr><td>${esc(r.l)}</td><td class="n"><b class="${cls}">${esc(r.v[0] || "—")}</b>${bT && tmp != null ? `<small class="muted pd-t" title="Frente a su media de la temporada">${bT > 0 ? "▲" : "▼"}</small>` : ""}</td>${g.cols.slice(1).map((c, i) => `<td class="n">${esc(r.v[i + 1] || "")}</td>`).join("")}</tr>`;
+      return `<tr><td class="pd-l">${esc(lab(r.l))}</td><td class="n"><b class="${cls}">${esc(pv(r.v[0]) || "—")}</b>${bT && tmp != null && tcol(g) ? `<small class="muted pd-t" title="Frente a su media de la temporada">${bT > 0 ? "▲" : "▼"}</small>` : ""}</td>${g.cols.slice(1).map((c, i) => `<td class="n${/^Muestra/i.test(c) ? " pd-mu" : ""}">${esc(pv(r.v[i + 1]) || "")}</td>`).join("")}</tr>`;
     };
     const secs = (D.sections || []).map(sec => `<section class="card glass"><h3>${esc(sec.name)}</h3>${sec.groups.filter(g => g.rows.some(r => r.v.some(Boolean))).map(g => `
-      <h4 class="h4">${esc(g.title)}</h4><div class="tw"><table><thead><tr><th></th>${g.cols.map((c, i) => `<th class="n">${esc(c.replace("Str.Gained/S.G.Temp.", "SG / SG temp.").replace(/\.$/, ""))}</th>`).join("")}</tr></thead>
+      <h4 class="h4">${esc(g.title)}</h4><div class="tw"><table class="pd-tab"><thead><tr><th></th>${g.cols.map((c, i) => `<th class="n${/^Muestra/i.test(c) ? " pd-mu" : ""}">${esc(c.replace("Str.Gained/S.G.Temp.", "SG / SG temp.").replace(/\.$/, ""))}</th>`).join("")}</tr></thead>
       <tbody>${g.rows.filter(r => r.v.slice(0, 3).some(Boolean)).map(r => cell(sec.name, g, r)).join("")}</tbody></table></div>`).join("")}</section>`).join("");
     const k = (key, l, d, u, s) => S[key] ? KPI(l, pfmt(S[key].res, d, u), `${S[key].ref != null ? `ref. ${pfmt(S[key].ref, d, u)} ${pdfCmp(key, S[key], "ref")} · ` : ""}${S[key].temp != null ? `temp. ${pfmt(S[key].temp, d, u)} ${pdfCmp(key, S[key], "temp")}` : s || ""}`) : "";
     $app.innerHTML = shell("list", `
@@ -1107,7 +1113,8 @@
     if (sub === "informe") return renderInforme();
     if (sub === "torneos" && TOR) { document.title = "Área privada · Torneos detectados"; return TOR(st.mode, $app, shell, bindShell); }
     if ((sub === "comite" || sub === "docs" || sub === "cromos") && mode !== "nac") { location.hash = "#/nac/" + sub; return; }
-    if (sub === "comite") { document.title = "Área privada · Comité"; $app.innerHTML = shell("com", `${comSub("")}<section class="card glass"><div class="eyebrow">Nacional</div><h2>Comité Femenino</h2><div class="muted">Lo del día a día del Comité, en un sitio.</div></section>
+    if (sub === "comite") { location.replace("#/nac/docs"); return; }
+    if (sub === "comite_hub") { document.title = "Área privada · Comité"; $app.innerHTML = shell("com", `${comSub("")}<section class="card glass"><div class="eyebrow">Nacional</div><h2>Comité Femenino</h2><div class="muted">Lo del día a día del Comité, en un sitio.</div></section>
       <div class="com-hub">${[["exp", "Expediciones", "Viajes con la Federación a torneos individuales: convocadas, equipo técnico y viaje."], ["docs", "Circulares y reglamentos", "Las circulares femeninas de la RFEG, solas; y los reglamentos de autonómicas e internacionales que subas."], ["cromos", "Cromos", "Los cromos del grupo de trabajo, listos para descargar."]].map(([k, t, d]) => `<a class="card glass com-card" href="#/nac/${k}"><h3>${t}</h3><p class="muted">${d}</p><span class="go" aria-hidden="true">›</span></a>`).join("")}</div>`); bindShell(); return; }
     if (sub === "docs" && DOCS) { document.title = "Área privada · Circulares y reglamentos"; return DOCS.render($app, shell, bindShell); }
     if (sub === "cromos" && CROM) { document.title = "Área privada · Cromos"; return CROM.render($app, shell, bindShell); }

@@ -646,6 +646,7 @@ def run_let_scan(cfg, pls, auto, estado):
 # ------------------------------------------------------- Circulares de la RFEG
 
 CIRC_URL = "https://media.rfegolf.es/ArticulosDocumentos/CIRCULARES/Circulares%20{y}/cir{n:02d}{yy:02d}.pdf"
+CIRC_URL2 = "https://rfegolf.es/ArtculosDocumento/CIRCULARES/Circulares%20{y}/cir{n:02d}{yy:02d}.pdf"
 # Grupos que pidió el Comité Femenino (orden = orden en pantalla)
 CIRC_GRUPOS = [
     ("cand", r"COPA DE ANDALUC"),
@@ -700,6 +701,10 @@ def circ_head(url):
 def run_circulares(auto, estado):
     """Circulares de la RFEG: lee el título de cada una (una sola vez) y guarda las del golf femenino, agrupadas."""
     cache = estado.setdefault("circ", {})
+    if estado.get("circ_v") != 2:  # repasar una vez las que no se encontraron, ahora también en la ruta antigua
+        for k in [k for k, v in cache.items() if not v]:
+            del cache[k]
+        estado["circ_v"] = 2
     years = [TODAY.year - 1, TODAY.year] + ([TODAY.year + 1] if TODAY.month >= 11 else [])
     nuevas = 0
     for y in years:
@@ -711,12 +716,16 @@ def run_circulares(auto, estado):
             if k in cache and (cache[k] or n < max(known or [0])):
                 n += 1
                 continue
-            url = CIRC_URL.format(y=y, n=n, yy=yy)
-            try:
-                h = circ_head(url)
-            except Exception as e:
-                log(f"Circular {n}/{y}: {e}")
-                h = None
+            h = None
+            # algunas circulares solo están en la ruta antigua de rfegolf.es (p. ej. la 65/2025 de Rankings)
+            for url in (CIRC_URL.format(y=y, n=n, yy=yy), CIRC_URL2.format(y=y, n=n, yy=yy)):
+                try:
+                    h = circ_head(url)
+                except Exception as e:
+                    log(f"Circular {n}/{y}: {e}")
+                    h = None
+                if h:
+                    break
             if h:
                 cache[k] = dict(h, url=url)
                 nuevas += 1

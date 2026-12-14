@@ -44,7 +44,7 @@
     async function mapImg(uni) {
       if (!G.USMAP) return null;
       const k = G.USMAP.key(uni), U = G.USMAP.data, p = k && U.u[k];
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${U.w} ${U.h}" width="${U.w * 3}" height="${U.h * 3}"><path d="${U.outline}" fill="#dfe3e8" stroke="#ffffff" stroke-width=".7"/><path d="${U.states}" fill="none" stroke="#ffffff" stroke-width=".6"/>${p ? `<circle cx="${p.x}" cy="${p.y}" r="11" fill="none" stroke="#d61f26" stroke-width="2.4"/><circle cx="${p.x}" cy="${p.y}" r="3.4" fill="#d61f26"/>` : ""}</svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${U.w} ${U.h}" width="${U.w * 3}" height="${U.h * 3}"><path d="${U.outline}" fill="#dfe3e8" stroke="#ffffff" stroke-width=".7"/><path d="${U.states}" fill="none" stroke="#ffffff" stroke-width=".6"/>${p ? `<circle cx="${p.x}" cy="${p.y}" r="17" fill="rgba(214,31,38,.18)" stroke="#d61f26" stroke-width="3.2"/><circle cx="${p.x}" cy="${p.y}" r="6" fill="#d61f26" stroke="#fff" stroke-width="1.6"/>` : ""}</svg>`;
       try { return await img("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)); } catch (e) { return null; }
     }
     function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
@@ -55,12 +55,16 @@
       const p = byId[pid]; if (!p) return;
       cv.width = W; cv.height = W; const c = cv.getContext("2d"), d = D(pid);
       const g = c.createLinearGradient(0, 0, W, W); g.addColorStop(0, "#1b2840"); g.addColorStop(1, "#2a3c5c"); c.fillStyle = g; c.fillRect(0, 0, W, W);
+      const im = await photo(pid);
+      /* fondo: su propia foto, desenfocada y oscurecida, como el fondo de campo de los cromos de 2026 */
+      if (im) { const s = Math.max(W / im.width, W / im.height) * 1.15; c.save(); c.filter = "blur(26px) saturate(.8)"; c.globalAlpha = .55; c.drawImage(im, (W - im.width * s) / 2, (W - im.height * s) / 2, im.width * s, im.height * s); c.restore(); c.filter = "none";
+        const o = c.createLinearGradient(0, 0, W, 0); o.addColorStop(0, "rgba(27,40,64,.93)"); o.addColorStop(.55, "rgba(27,40,64,.80)"); o.addColorStop(1, "rgba(27,40,64,.55)"); c.fillStyle = o; c.fillRect(0, 0, W, W); }
       /* esquina: escudo y año */
       c.fillStyle = "#f4f5f7"; c.fillRect(0, 0, 226, 144);
       const L = await logo(); if (L) c.drawImage(L, 52, 18, 108, 108);
       c.fillStyle = "#e6e9ee"; c.font = `800 84px ${FONT}`; c.textBaseline = "alphabetic"; c.fillText(String(YEAR), 254, 102);
       /* foto en una cápsula con borde verde */
-      const fx = 556, fy = 62, fw = 480, fh = 960, im = await photo(pid);
+      const fx = 556, fy = 62, fw = 480, fh = 960;
       c.save(); rr(c, fx, fy, fw, fh, fw / 2); c.clip();
       if (im) { const s = Math.max(fw / im.width, fh / im.height), w = im.width * s, h = im.height * s, cx = (d.fx ?? 0.5) * w;
         c.drawImage(im, Math.min(0, Math.max(fw - w, fw / 2 - cx)) + fx, fy + (fh - h) * (d.fy ?? 0.3), w, h); }
@@ -83,12 +87,14 @@
         lines.forEach((t, i) => c.fillText(t, 96, y + i * 36)); y += 58 + (lines.length - 1) * 36;
       });
       /* mapa */
-      const M = await mapImg(d.uni); if (M) c.drawImage(M, 92, Math.max(y + 4, 862), 330, 206);
+      const M = await mapImg(d.uni);
+      if (M) { const mw = 400, mh = mw * M.height / M.width, my = Math.min(W - mh - 26, Math.max(y + 6, 830)); c.drawImage(M, 40, my, mw, mh); }
     }
 
+    function missing(pid) { const d = D(pid), m = []; if (!d.foto) m.push("foto"); if (!d.dob) m.push("fecha de nacimiento"); if (!d.padres) m.push("padres"); if (!d.coach) m.push("entrenador"); if (!d.uni) m.push("universidad (o TBC)"); return m; }
     function card(pid) {
       const p = byId[pid], d = D(pid); if (!p) return "";
-      const miss = fields(pid).filter(([k, v]) => !v || (k === "DOB" && /^\d{4}$/.test(v))).length + (d.foto ? 0 : 1);
+      const miss = missing(pid).length;
       return `<div class="cr-item"><canvas class="cr-cv" data-cv="${pid}" width="540" height="540" aria-label="Cromo de ${esc(p.n)}"></canvas>
         <div class="cr-bar"><b>${esc(p.n)}</b><span class="muted">${miss ? `faltan ${miss} dato${miss > 1 ? "s" : ""}` : "completo"}</span>
         <div class="row" style="gap:6px"><button class="btn sm" data-ed="${pid}">Editar</button><button class="btn sm" data-png="${pid}">PNG</button></div></div></div>`;
@@ -123,13 +129,15 @@
           <div class="muted">Grupo de trabajo nacional ${YEAR}. Cada cromo se dibuja solo con sus datos; pulsa «Editar» para completar lo que falte y «PNG» para descargarlo. Los datos y las fotos solo se ven aquí, con sesión iniciada.</div>
           <div class="row" style="margin-top:14px;gap:10px;flex-wrap:wrap"><button class="btn pri" id="cr-all">Descargar todos en PDF</button>
             <select class="inp" id="cr-add" style="flex:1;min-width:200px"><option value="">Añadir otra jugadora…</option>${others.map(p => `<option value="${p.id}">${esc(p.n)}</option>`).join("")}</select></div></section>
+        ${(() => { const falta = ids.map(id => [id, missing(id)]).filter(x => x[1].length); return falta.length ? `<section class="card glass cr-falta"><b>Faltan datos en ${falta.length} cromo${falta.length > 1 ? "s" : ""}</b><ul>${falta.map(([id, m]) => `<li><button class="linkbtn" data-ed="${id}">${esc(byId[id].n)}</button>: ${m.join(", ")}</li>`).join("")}</ul><div class="muted" style="font-size:12px">Estos datos no son públicos y no los puedo sacar de ningún sitio: hay que meterlos a mano desde «Editar». La federación y la categoría salen solas de la RFEG.</div></section>` : ""; })()}
         <div class="cr-grid">${ids.map(card).join("")}</div>`);
       bindShell();
-      for (const id of ids) { const cv = $app.querySelector(`[data-cv="${id}"]`); if (cv) await draw(cv, id); }
       $app.querySelectorAll("[data-ed]").forEach(b => b.addEventListener("click", () => openEditor(b.dataset.ed, $app, shell, bindShell)));
       $app.querySelectorAll("[data-png]").forEach(b => b.addEventListener("click", () => png(b.dataset.png)));
       document.getElementById("cr-add").addEventListener("change", async e => { const v = e.target.value; if (!v) return; st.list = st.list.concat(v); await saveList(); paint($app, shell, bindShell); });
       document.getElementById("cr-all").addEventListener("click", () => allPdf(ids));
+      /* se dibujan todos a la vez (antes, uno detrás de otro y con los botones sin responder hasta acabar) */
+      logo(); await Promise.all(ids.map(id => { const cv = $app.querySelector(`[data-cv="${id}"]`); return cv ? draw(cv, id).catch(() => {}) : null; }));
     }
     async function saveList() { try { await api("/api/coach/" + encodeURIComponent("cromo|_list"), { method: "PUT", body: JSON.stringify({ ids: st.list }) }); } catch (e) { if (e.message !== "401") toast("No se ha podido guardar la lista: " + e.message, 4000); } }
     async function png(pid) {
@@ -191,6 +199,7 @@
     }
     /* para el mapa de la ficha: universidad apuntada en su cromo */
     async function uniOf(pid) { try { await load(); } catch (e) { return ""; } return D(pid).uni || ""; }
-    return { render, uniOf };
+    async function fotoOf(pid) { try { await load(); } catch (e) { return ""; } const f = D(pid).foto; return f && f !== "_new" ? `/api/docs/${f}/file` : ""; }
+    return { render, uniOf, fotoOf };
   };
 })(window);

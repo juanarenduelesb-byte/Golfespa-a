@@ -21,6 +21,7 @@
   ];
   /* Reglamentos públicos encontrados (se marcan con su año: cuando salga el nuevo, súbelo o se añade) */
   const REFS = [
+    { g: "rk", t: "Rankings Nacionales Femeninos, Subvenciones y Sistema de Selección CTAF 2026", y: 2025, url: "https://rfegolf.es/ArtculosDocumento/CIRCULARES/Circulares%202025/cir6525.pdf", src: "Circular 65/2025", circ: 1 },
     { g: "cand", t: "Criterios de corte · Copa de Andalucía Femenina 2026", y: 2026, url: "https://nextcaddy.com/uploads/competiciones/pdf/2747936706_corte_copa_andalucia_femenina.pdf", src: "RFGA · NextCaddy" },
     { g: "ccat", t: "Circular 20/2025 · Copa Catalunya Femenina 2025 (Golf Lleida)", y: 2025, url: "https://www.catgolf.com/pdf/notes/circular-425/circular-es.pdf", src: "FCGolf" },
     { g: "reina", t: "Spanish International Ladies' Amateur Championship 2026 · información en inglés", y: 2026, url: "https://rfegolf.es/ArtculosDocumento/COMPETICIONES/Torneos%202026/Torneos%20femeninos%202026/Copa%20SM%20La%20Reina%202026/Copa%20de%20la%20Reina%202025%20Eng.pdf", src: "RFEG" },
@@ -30,6 +31,27 @@
     { g: "int_fra", t: "Trophée Esmond 2025 · reglas locales", y: 2025, url: "https://ffgolf.org/content/download/80105/file/Troph%C3%A9e%20Esmond%202025%20-%20Local%20Rules.pdf", src: "ffgolf" },
   ];
   const MAXB = 10 * 1024 * 1024;
+  /* torneo del calendario de cada apartado (para poner la próxima edición) y si puntúa para el Ranking Girl */
+  const CAL = { cand: "cand", reina: "reina", sub18: "sub18_", ccat: "ccat", abs: "abs", isp: "isp", int_por: "por", int_fra: "esm" };
+  const RKG = ["cand", "reina", "sub18", "ccat", "abs", "isp"];
+  const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  /* títulos de la RFEG: muchos vienen en mayúsculas o con «De», «Y»… en mayúscula */
+  const KEEP = /^(RFEG|WAGR|WWAGR|CTAF|RFGA|FCGOLF|FPG|LET|S\.M\.?|ISP|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII|U21|U18)$/i;
+  const SMALL = /^(de|del|la|las|el|los|y|e|en|para|por|a|al|con|o|sobre)$/i;
+  function nice(t) {
+    t = String(t || "").replace(/[“”]/g, m => (m === "“" ? "«" : "»")).replace(/"([^"]+)"/g, "«$1»").replace(/\s+/g, " ").trim();
+    const letters = t.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g, ""), up = letters.replace(/[^A-ZÁÉÍÓÚÑÜ]/g, "").length;
+    const caps = (t.match(/(^|\s)(De|Del|La|Las|El|Los|Y|En|Para|Por|Con)\s/g) || []).length;
+    if (up / Math.max(1, letters.length) < 0.6 && !caps) return t;
+    return t.split(" ").map((w, i) => w.replace(/^([«(]?)(.+?)([»),.:]*)$/, (m, a, x, b) => {
+      if (KEEP.test(x)) return a + x.toUpperCase() + b;
+      if (/^(sub|u)-?\d+$/i.test(x)) return a + "Sub-" + x.replace(/\D/g, "") + b;
+      if (/\d/.test(x) && /^[0-9ºª.,/-]+[a-zªº]*$/i.test(x)) return a + x.toLowerCase() + b;
+      const l = x.toLowerCase();
+      if (i > 0 && SMALL.test(l) && !a) return a + l + b;
+      return a + l.charAt(0).toUpperCase() + l.slice(1) + b;
+    })).join(" ").replace(/S\.M\. la /g, "S.M. La ");
+  }
 
   G.DocsPage = function ({ J, esc, api, toast, subnav }) {
     const st = { docs: null, q: "", open: {} };
@@ -40,8 +62,13 @@
     const match = (...xs) => !st.q || xs.join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(st.q);
 
     function items(g) {
-      const c = CIRC.filter(x => x.g === g.id && match(x.n, x.t, x.s)).map(x => ({ k: "c", y: x.y, n: x.n, t: x.t, s: x.s, url: x.url, src: "RFEG" }));
-      const r = REFS.filter(x => x.g === g.id && match(x.t, x.src)).map(x => ({ k: "r", y: x.y, t: x.t, url: x.url, src: x.src }));
+      const c = CIRC.filter(x => x.g === g.id && match(x.n, x.t, x.s)).map(x => ({ k: "c", y: x.y, n: x.n, t: nice(x.t), s: x.s, url: x.url, src: "RFEG" }));
+      const r = REFS.filter(x => x.g === g.id && match(x.t, x.src) && !(x.circ && CIRC.some(c => c.n === x.src))).map(x => x.circ ? { k: "c", y: x.y, n: x.src, t: x.t, url: x.url } : { k: "r", y: x.y, t: x.t, url: x.url, src: x.src });
+      /* las pruebas del Ranking Girl que organizan las autonómicas: su puntuación y condiciones van en la circular de Rankings de la RFEG */
+      if (g.id === "cand" || g.id === "ccat") {
+        const rk = CIRC.filter(x => x.g === "rk").sort((a, b) => b.y - a.y || b.k - a.k)[0];
+        if (rk && match(rk.n, rk.t, g.t)) r.push({ k: "c", y: rk.y, n: rk.n, t: nice(rk.t), s: `Puntuación de la ${g.t} para el Ranking Girl y criterios de selección`, url: rk.url });
+      }
       const u = (st.docs || []).filter(d => d.g === g.id && match(d.title, d.note || "", d.file_name || "")).map(d => ({ k: "u", y: 9999, id: d.id, t: d.title, s: d.note, url: d.file_name ? `/api/docs/${d.id}/file` : d.url, file: !!d.file_name, size: d.size, created: d.created }));
       return u.concat(c, r).sort((a, b) => b.y - a.y);
     }
@@ -49,6 +76,15 @@
       const tag = x.k === "u" ? `<span class="dc-tag up">Subido</span>` : x.k === "c" ? `<span class="dc-tag">${esc(x.n)}</span>` : `<span class="dc-tag ext">${esc(x.src)} · ${x.y}</span>`;
       return `<li><a class="dc-a" href="${esc(x.url)}" target="_blank" rel="noopener"><span class="dc-ic" aria-hidden="true">PDF</span><span class="dc-t"><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ""}</span></a>
         <span class="dc-m">${tag}${x.k === "u" ? `<small class="muted">${fmtD(x.created)}${x.size ? " · " + kb(x.size) : ""}</small><button class="icon-btn sm" data-dd="${esc(x.id)}" title="Borrar" aria-label="Borrar ${esc(x.t)}">×</button>` : ""}</span></li>`;
+    }
+    function nextEd(g) {
+      const pre = CAL[g.id]; if (!pre) return "";
+      const hoy = new Date().toISOString().slice(0, 10);
+      const e = (J.cal || []).filter(x => x.id.startsWith(pre) && x.b >= hoy).sort((a, b) => a.a.localeCompare(b.a))[0]; if (!e) return "";
+      const d = s => { const [y, m, dd] = s.split("-"); return [+dd, MES[+m - 1], y]; }, A = d(e.a), B = d(e.b);
+      const f = A[1] === B[1] ? `${A[0]}–${B[0]} ${B[1]} ${B[2]}` : `${A[0]} ${A[1]} – ${B[0]} ${B[1]} ${B[2]}`;
+      const dias = Math.round((new Date(e.a) - new Date(hoy)) / 864e5);
+      return `<div class="dc-next"><b>Próxima edición:</b> ${f} · ${esc(String(e.loc || "").split(" · ").slice(0, 2).join(" · "))}${dias > 0 ? ` <span class="dc-d">en ${dias} días</span>` : dias <= 0 ? ` <span class="dc-d">en juego</span>` : ""}</div>`;
     }
     function block(g) {
       const it = items(g);
@@ -59,7 +95,7 @@
       const open = g.fold ? !!st.open[g.id] || !!st.q : true;
       const list = it.length ? `<ul class="dc-list">${(g.fold && !open ? [] : it).map(row).join("")}</ul>` : `<p class="muted" style="margin:6px 0 0">Todavía no hay nada. Sube el reglamento cuando lo tengas.</p>`;
       return `<section class="card glass dc-card" id="g-${g.id}">
-        <div class="dc-h"><div><h3>${esc(g.t)} <small>${it.length ? it.length + " documento" + (it.length > 1 ? "s" : "") : ""}</small></h3><div class="muted" style="font-size:12.5px">${esc(g.s)}</div></div>
+        <div class="dc-h"><div class="dc-ht"><h3>${esc(g.t)}${RKG.includes(g.id) ? ` <span class="dc-rk">Ranking Girl</span>` : ""}</h3><div class="muted" style="font-size:12.5px">${esc(g.s)}${it.length ? " · " + it.length + " documento" + (it.length > 1 ? "s" : "") : ""}</div>${nextEd(g)}</div>
           <div class="row" style="gap:6px">${g.fold ? `<button class="btn sm" data-fold="${g.id}">${open ? "Ocultar" : "Ver"}</button>` : ""}<button class="btn sm" data-up="${g.id}">+ Subir</button></div></div>
         ${warn}${g.fold && !open ? "" : list}</section>`;
     }

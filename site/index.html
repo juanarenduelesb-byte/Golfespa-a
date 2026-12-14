@@ -632,14 +632,16 @@ const NAC_P=[
  {"id": "e55", "n": "Alejandra Díaz Peña", "fed": "Federación Andaluza", "u": "pend", "hcp": 5.9, "hcpd": "16 oct 2026", "ev": ["isp"], "hl": ["Internacional de España Stroke Play 2026: Lista de espera n.º 20"],"res":{isp:R("LE",[],null,{note:"No llegó a entrar en el torneo (lista de espera n.º 20)",src:"https://rfegolf.es/noticia/listado-de-participantes-internacional-de-espana-stroke-play-femenino-2026"})}}
  ,{"id": "pba", "n": "Paula Balanzategui", "fed": "Por confirmar", "u": "pend", "by": 2004, "ev": ["abs", "osp26"], "hl": ["Campeona de España Absoluta 2026 (Memorial Emma Villacieros, Pula Golf)", "Amateur invitada al Open de España 2026 (LET) como vigente campeona de España", "Jugó en la NCAA con Michigan State University (2022-26); natural de San Sebastián"],"res":{abs:R("1",[],null,{note:"Campeona",src:"https://officialpress.es/lucia-valderrama-brilla-en-el-campeonato-de-espana-absoluto/"})}}
 ];
-const catKey=by=>{if(!by)return "pend";const a=new Date().getFullYear()-by;return a<=10?"benj":a<=12?"alev":a<=14?"inf":a<=16?"cad":a<=18?"girl":"abs";};
+/* categoría RFEG de la temporada: desde noviembre ya cuenta la del año siguiente (la temporada nacional va de noviembre a octubre) */
+const catYear=()=>{const d=new Date();return d.getFullYear()+(d.getMonth()>=10?1:0);};
+const catKey=by=>{if(!by)return "pend";const a=catYear()-by;return a<=10?"benj":a<=12?"alev":a<=14?"inf":a<=16?"cad":a<=18?"girl":"abs";};
 NAC_P.forEach(p=>p.u=p.by?catKey(p.by):(/^Infantil/.test(p.catx||"")?"inf":/^Absoluta/.test(p.catx||"")?"abs":"pend"));
 const NAC={U:{pend:{n:"Categoría por confirmar",s:"Por confirmar",conf:"RFEG",col:"#7e8a8e",ab:"?",sched:"https://rfegolf.es/comite/femenino"},benj:{n:"Benjamín",s:"Benjamín",conf:"RFEG",col:"#4a63c9",ab:"B",sched:"https://rfegolf.es/comite/femenino"},alev:{n:"Alevín",s:"Alevín",conf:"RFEG",col:"#4a63c9",ab:"A",sched:"https://rfegolf.es/comite/femenino"},inf:{n:"Infantil (13-14 años)",s:"Infantil",conf:"RFEG",col:"#7e520d",ab:"I",sched:"https://rfegolf.es/comite/femenino"},cad:{n:"Cadete (15-16 años)",s:"Cadete",conf:"RFEG",col:"#b83232",ab:"C",sched:"https://rfegolf.es/comite/femenino"},girl:{n:"Girl (17-18 años)",s:"Girl",conf:"RFEG",col:"#0a6b76",ab:"G",sched:"https://rfegolf.es/comite/femenino"},abs:{n:"Absoluta",s:"Absoluta",conf:"RFEG",col:"#0c1416",ab:"A",sched:"https://rfegolf.es/comite/femenino"}},S:{pend:NAC_EV,benj:NAC_EV,alev:NAC_EV,inf:NAC_EV,cad:NAC_EV,girl:NAC_EV,abs:NAC_EV},P:NAC_P,PAR:{cat26:72,cand26:72,isp:72,isp25:72,pnj:70,reina:72,sub18:72,sub16:71,abs:72,inf:73}};
 let WH=WAGR_H;
 /* WAGR de las nacionales (foto mensual), solo para compararlas en el histórico de la NCAA. Categoría según el Ranking Girl. */
 const WAGR_HN={};
 const catAb=c=>{const m=String(c||"").match(/^(\w)\w*\s*(\d)?/);return m?(m[1]+(m[2]||"")).toUpperCase():"";};
-const nacCat=id=>{const R=RANK_GIRL.rows||[],r=R.find(x=>x[3]===id);if(r&&r[4])return catAb(r[4]);const p=(NAC_P||[]).find(q=>q.id===id);if(!p||!p.by)return "";const c={};R.forEach(x=>{if(x[5]===p.by&&x[4])c[x[4]]=(c[x[4]]||0)+1;});const b=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return b?catAb(b[0]):"";};
+const nacCat=id=>{const R=RANK_GIRL.rows||[],r=R.find(x=>x[3]===id);if(r&&r[4])return catAb(r[4]);const p=(NAC_P||[]).find(q=>q.id===id);if(!p||!p.by)return "";if(p.by<=catYear()-19)return "Abs.";const c={};R.forEach(x=>{if(x[5]===p.by&&x[4])c[x[4]]=(c[x[4]]||0)+1;});const b=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return b?catAb(b[0]):"";};
 let whNac=true;
 const DATA={ncaa:{U,S,P,PAR,WH:WAGR_H},nac:{...NAC,WH:WAGR_NAC}};
 const isNac=()=>MODE==="nac";
@@ -650,7 +652,7 @@ const rkFmt=v=>v==null?"—":isNac()?fmtH(v):"#"+v;
 const rkD=d=>isNac()?Math.abs(d).toFixed(1).replace(".",","):String(Math.abs(d));
 const RKN=()=>isNac()?"Hándicap":"WAGR";
 const catP=p=>p.by?catOf(p.by):(p.catx||"Por confirmar");
-const catOf=by=>{if(!by)return "Por confirmar";const a=new Date().getFullYear()-by;return a<=10?"Benjamín":a<=12?"Alevín "+(a-10):a<=14?"Infantil "+(a-12):a<=16?"Cadete "+(a-14):a<=18?"Girl "+(a-16):"Absoluta";};
+const catOf=by=>{if(!by)return "Por confirmar";const a=catYear()-by;return a<=10?"Benjamín":a<=12?"Alevín "+(a-10):a<=14?"Infantil "+(a-12):a<=16?"Cadete "+(a-14):a<=18?"Girl "+(a-16):"Absoluta";};
 /* Datos automáticos (pipeline/actualizar.py → auto.js): torneos nuevos, resultados, ranking WAGR y palmarés. */
 (function(){const A=window.AUTO;if(!A)return;
  const MS=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
@@ -800,7 +802,7 @@ function renderList(){
   const term=q.value.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
   /* fav filter bar */
   favBar.replaceChildren(h("button",{type:"button","aria-pressed":favFilter?"true":"false",onclick:()=>{favFilter=!favFilter;save();renderList();}},favFilter?"★ Favoritas":"☆ Favoritas"),favs.size?h("span",{style:"color:var(--fg3);font-size:11px",text:`${favs.size} seleccionada${favs.size>1?"s":""}`}):"");
-  const filtered=[...P].sort((a,b)=>rkV(a)-rkV(b)).filter(p=>{const s=(p.n+" "+U[p.u].s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");return (!term||s.includes(term))&&(!favFilter||favs.has(p.id));});
+  const filtered=[...P].sort((a,b)=>(favs.has(b.id)-favs.has(a.id))||rkV(a)-rkV(b)).filter(p=>{const s=(p.n+" "+U[p.u].s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");return (!term||s.includes(term))&&(!favFilter||favs.has(p.id));});
   const items=[];
   filtered.forEach(p=>{try{
     const st=stats(p);
@@ -1222,7 +1224,14 @@ function renderOverview(){
   if(up.length){const ul=h("div",{class:"upnext",style:"border-top:0;padding-top:0"});
     up.forEach(({p,e})=>ul.append(h("div",{style:"cursor:pointer",onclick:()=>jump(p.id)},h("span",{style:"min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"},h("b",{text:firstTwo(p.n)}),h("span",{style:"color:var(--fg2)",text:" · "+e.n})),h("span",{text:fmtRange(e.a,e.b)}))));
     upCard.append(ul);
-  } else upCard.append(h("p",{class:"empty",text:"Sin próximas citas programadas."}));
+  }
+  /* nacional: además de lo que ya tiene cada jugadora, las próximas pruebas del calendario 2027 (Ranking Girl, selecciones…) */
+  const calUp=isNac()?NAC_CAL.filter(e=>D(e.b)>=today).sort((x,y)=>D(x.a)-D(y.a)).slice(0,Math.max(3,8-up.length)):[];
+  if(calUp.length){const ul=h("div",{class:"upnext",style:up.length?"":"border-top:0;padding-top:0"});
+    calUp.forEach(e=>ul.append(h("div",{style:"cursor:pointer",onclick:()=>{view="calendar";calMonth=mIdx(e.a);save();renderList();renderMain();}},h("span",{style:"min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"},h("b",{text:e.n.replace(/ 20\d\d$/,"")}),h("span",{style:"color:var(--fg2)",text:" · "+(e.rk?"Ranking Girl":e.k==="eq"?"Selección":"RFEG")})),h("span",{text:fmtRange(e.a,e.b)}))));
+    upCard.append(ul);
+  }
+  if(!up.length&&!calUp.length) upCard.append(h("p",{class:"empty",text:"Sin próximas citas programadas."}));
 
   const best=apps.filter(a=>a.e.fmt==="stroke"&&a.e.r&&posNum(a.e.r.pos)).sort((x,y)=>posNum(x.e.r.pos)-posNum(y.e.r.pos)||x.e.r.tp-y.e.r.tp).slice(0,6);
   const bestCard=h("section",{class:"card glass"},h("h3",{},"Mejores actuaciones de la temporada",h("small",{text:"Por puesto individual"})));

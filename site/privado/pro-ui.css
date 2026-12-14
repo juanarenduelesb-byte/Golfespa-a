@@ -661,3 +661,9 @@ a.com-card:hover{border-color:var(--accent);transform:translateY(-1px)}a.com-car
 .usmap .us-dot{fill:#c8102e}.usmap .us-ring{fill:none;stroke:#c8102e;stroke-width:1.6}
 .pmap:empty{display:none}.pmap-in{display:flex;align-items:center;gap:16px;margin-top:14px;flex-wrap:wrap}.pmap-svg{width:240px;max-width:100%}
 .pd-t{margin-left:4px;font-size:10px}
+.cr-falta ul{margin:8px 0 6px;padding-left:18px;font-size:13.5px;line-height:1.6}.cr-falta .linkbtn{all:unset;cursor:pointer;font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.dc-ht{min-width:0;flex:1 1 300px}.dc-ht h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dc-rk{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#c8102e 12%,transparent);color:#c8102e}
+.dc-next{margin-top:6px;font-size:12.5px}.dc-d{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--line);margin-left:4px}
+.pd-l{min-width:112px}
+@media(max-width:560px){.pd-mu{display:none}}
+@media(max-width:560px){.pd-tab td,.pd-tab th{padding:8px 5px;font-size:13px}.pd-tab .pd-l{min-width:96px}.pd-tab th{font-size:10px}}
