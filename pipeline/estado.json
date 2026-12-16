@@ -391,6 +391,7 @@
   "2025-82": null,
   "2025-83": null,
   "2025-84": null,
+  "2025-85": null,
   "2025-9": {
    "s": "Golf Lleida & Country Club. 7 al 9 de marzo de 2025 · – Prueba Puntuable para el Ranking Nacional Cadete Masculino 2025 – · – Prueba Puntuable para el R&A World Amateur Golf Rankin",
    "t": "PRUEBA PUNTUABLE RANKING NACIONAL CADETE MASCULINO 2025 TROFEOS COMITÉ TÉCNICO JUVENIL RFEG",
@@ -672,6 +673,10 @@
   },
   "2026-62": null,
   "2026-63": null,
+  "2026-64": null,
+  "2026-65": null,
+  "2026-66": null,
+  "2026-67": null,
   "2026-7": {
    "s": "GOLF y PITCH&PUTT – NIVEL I” · 2026/27 · Formación regulada por la Orden ECD/158/2014 de 5 de febrero, conforme a lo referido en la disposición · transitoria primera del Real Decre",
    "t": "CONVOCATORIA PARA EL CURSO DE “MONITOR-TÉCNICO DE INICIACIÓN DE LAS ENSEÑANZAS DE TÉCNICOS DEPORTIVOS",
@@ -696,10 +701,10 @@
  },
  "circ_v": 2,
  "diario": {
-  "circulares": "2026-12-15",
-  "let_indice": "2026-12-15",
-  "ranking_sub18": "2026-12-15",
-  "wagr_torneos": "2026-12-15"
+  "circulares": "2026-12-16",
+  "let_indice": "2026-12-16",
+  "ranking_sub18": "2026-12-16",
+  "wagr_torneos": "2026-12-16"
  },
  "escuelas": {
   "aca": "3900",
