@@ -552,6 +552,21 @@ def run_manual(cfg, pls, auto):
     la fuente aún no lo publica (p. ej. la Escuela del LET antes de que salgan las listas). En cuanto la web detecta
     sola un torneo para esa jugadora en las mismas fechas, la entrada manual se quita para no duplicarla."""
     byid = {(p["mode"], p["id"]): p for p in pls}
+    # entradas manuales que ya no están en fuentes.json (p. ej. una jugadora que al final no jugó): fuera de la web
+    vivos, quitados = {m["id"] for m in cfg.get("manual", [])}, set()
+    for mode in ("ncaa", "nac"):
+        evs = auto["ev"].get(mode, {})
+        listas = evs.values() if isinstance(evs, dict) else [evs]
+        for lst in listas:
+            for x in [x for x in lst if x.get("manual") and x["id"] not in vivos]:
+                lst.remove(x)
+                quitados.add(x["id"])
+                log(f"Manual: quito {x['n']} (ya no está apuntado)")
+    for mode in ("ncaa", "nac"):
+        for pid, ins in (auto.get("inscr", {}).get(mode, {}) or {}).items():
+            if isinstance(ins, list):
+                for k in [k for k in ins if k in quitados]:
+                    ins.remove(k)
     for m in cfg.get("manual", []):
         a, b = d(m["a"]), d(m["b"])
         rec = {"id": m["id"], "n": m["n"], "a": m["a"], "b": m["b"], "loc": m.get("loc", ""), "fmt": "stroke", "ind": True,
