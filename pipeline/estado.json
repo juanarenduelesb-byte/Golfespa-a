@@ -701,10 +701,10 @@
  },
  "circ_v": 2,
  "diario": {
-  "circulares": "2026-12-20",
-  "let_indice": "2026-12-20",
-  "ranking_sub18": "2026-12-20",
-  "wagr_torneos": "2026-12-20"
+  "circulares": "2026-12-21",
+  "let_indice": "2026-12-21",
+  "ranking_sub18": "2026-12-21",
+  "wagr_torneos": "2026-12-21"
  },
  "escuelas": {
   "aca": "3900",
@@ -736,12 +736,6 @@
    "b": "2026-11-29",
    "loc": "La Cala Resort (Campo Europa Course) · Mijas, Malaga · España",
    "n": "Andalucia Costa del Sol Open de Espana"
-  },
-  "2026/QA23": {
-   "a": "2026-11-18",
-   "b": "2026-11-20",
-   "loc": "Lotus Valley Golf Resort · Bangkok · Tailandia",
-   "n": "Pre Qualifier Asia"
   },
   "2026/QA24": {
    "a": "2026-12-10",
