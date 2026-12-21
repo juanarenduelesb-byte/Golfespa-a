@@ -31,7 +31,7 @@ window.CalPage = function (C) {
 
   /* ---------- jugadoras que pueden jugarlo ---------- */
   function eligible(pool, ev) {
-    let modes = pool === "all" ? ["ncaa", "nac"] : [pool];
+    let modes = [pool];
     if (ev.pool === "nac") modes = modes.filter(m => m === "nac");
     const out = [];
     for (const m of modes) for (const p of J[m] || []) {
@@ -578,8 +578,7 @@ window.CalPage = function (C) {
         </div>
       </section>
       <div class="calgrid">
-        <section class="card glass"><h3>A quién favorece <small>${pool === "all" ? "NCAA y Nacional juntas" : pool === "ncaa" ? "NCAA" : "Nacional"}</small></h3>
-          ${pool === "all" && !blocked ? `<p class="muted" style="font-size:12px;margin:-8px 0 12px">Estás mezclando NCAA y Nacional: compáralas con cuidado, juegan torneos distintos.</p>` : ""}
+        <section class="card glass"><h3>A quién favorece <small>${pool === "ncaa" ? "NCAA" : "Nacional"}</small></h3>
           ${ranking}
           <details class="how"${H.how ? " open" : ""}><summary>¿Cómo se calcula?</summary>
             <p><b>Previsto</b>: golpes sobre el par que haría en este campo. Sale de cómo juega de media cada par 3, par 4 y par 5 en sus Excel, aplicado a los pares de este campo, y de lo que el campo premia o castiga.</p>
@@ -676,7 +675,7 @@ window.CalPage = function (C) {
           <div class="kpi"><div class="l">Próximo</div><div class="v sm">${next ? esc(next.short) : "—"}</div><div class="s">${next ? `${range(next.a, next.b)} · ${daysTo(next.a) > 0 ? `en ${daysTo(next.a)} días` : "esta semana"}` : ""}</div></div>
           ${full ? `<div class="kpi"><div class="l">Torneos</div><div class="v">${items.length}</div><div class="s">${items.filter(i => i.k === "rfeg").length} de la Federación · ${items.filter(i => i.k === "int").length} internacionales · ${items.filter(i => i.k === "eq").length} selecciones</div></div>` : `<div class="kpi"><div class="l">Torneos</div><div class="v">${evs.length}</div><div class="s">${evs.filter(e => /equipos/i.test(e.cat)).length} por equipos · ${evs.filter(e => /^Match/.test(e.cat)).length} matches · ${evs.filter(e => e.cat === "Individual").length} individuales</div></div>`}
           <div class="kpi"><div class="l">Campo más largo</div><div class="v sm">${esc(longest.K.c.l.split(" · ")[0])}</div><div class="s">${nf(longest.K.tee.tot)} m · par ${longest.K.par}</div></div>
-          <div class="kpi"><div class="l">Jugadoras analizadas</div><div class="v">${plist.length}</div><div class="s">con 3 vueltas o más en sus Excel${pool === "all" ? "" : ` (${pool === "ncaa" ? "NCAA" : "Nacional"})`}</div></div>
+          <div class="kpi"><div class="l">Jugadoras analizadas</div><div class="v">${plist.length}</div><div class="s">con 3 vueltas o más en sus Excel${` (${pool === "ncaa" ? "NCAA" : "Nacional"})`}</div></div>
         </div></section>
       ${chips}
       <div class="calov"><div class="tl">${timeline}</div></div>

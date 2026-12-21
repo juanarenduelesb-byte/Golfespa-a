@@ -266,7 +266,7 @@ def main():
 
     # --- salida
     y1 = (TODAY - timedelta(days=365)).isoformat()
-    jtxt = (ROOT / "site" / "privado" / "jugadoras.js").read_text(encoding="utf-8")
+    jtxt = (ROOT / "lib" / "jugadoras.json").read_text(encoding="utf-8")
     J = json.loads(jtxt[jtxt.index("{"):jtxt.rindex("}") + 1])
     ours = [dict(q, mode="ncaa") for q in J["ncaa"]] + [dict(q, mode="nac") for q in J["nac"]]
     rank_series = {}

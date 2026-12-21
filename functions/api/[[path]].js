@@ -9,10 +9,13 @@ const MAX_FAILS_GLOBAL = 40;     // freno global por hora (ataques desde muchas 
 const MAX_DATA = 1_800_000;      // tamaño máximo del informe normalizado (bytes)
 const MAX_FILE = 1_400_000;      // tamaño máximo del Excel original en base64 (bytes)
 const COOKIE = "gs_ses";
+const DEVICE = "gs_dev";         // navegador donde ya se ha entrado bien alguna vez: un ataque desde fuera no lo puede dejar bloqueado
+const DEVICE_DAYS = 180;
 
 // Histórico de España en los Europeos por equipos (sale de pipeline/ega.py). Va dentro de la función, no como archivo público.
 import EGA from "../../lib/ega.json";
 import GEO from "../../lib/meteo_geo.json";
+import JUG from "../../lib/jugadoras.json";
 
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -86,7 +89,7 @@ async function putPunt(env, req, ev) {
 }
 
 
-async function session(env, req) {
+export async function session(env, req) {
   const tok = cookieOf(req, COOKIE);
   if (!tok || !/^[A-Za-z0-9_-]{30,80}$/.test(tok)) return null;
   const row = await env.DB.prepare("SELECT exp FROM sessions WHERE id=?").bind(await sha256(tok)).first();
@@ -108,19 +111,35 @@ async function readJson(req, limit) {
   return JSON.parse(txt);
 }
 
+/* Solo sirve para que un ataque no bloquee a la dueña: NO da acceso, la contraseña hace falta igual */
+async function knownDevice(env, req, t) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, exp INTEGER NOT NULL)").run();
+  const d = cookieOf(req, DEVICE); if (!d || !/^[A-Za-z0-9_-]{30,80}$/.test(d)) return null;
+  const id = await sha256(d), row = await env.DB.prepare("SELECT exp FROM devices WHERE id=?").bind(id).first();
+  return row && row.exp > t ? id : null;
+}
+
 async function login(env, req) {
   if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
   const ip = req.headers.get("cf-connecting-ip") || "0";
   const t = now();
   const db = env.DB;
   await db.prepare("DELETE FROM attempts WHERE ts < ?").bind(t - 86400).run();
-  const ipFails = (await db.prepare("SELECT COUNT(*) n, MIN(ts) f FROM attempts WHERE ip=? AND ts>?").bind(ip, t - WINDOW_MIN * 60).first()) || {};
+  /* Un navegador conocido lleva su propia cuenta de fallos (5 cada 15 minutos) y no le afecta el freno global */
+  const dev = await knownDevice(env, req, t), who = dev ? "dev:" + dev.slice(0, 40) : ip;
+  /* Primero se apunta el intento y luego se cuenta: así, muchos a la vez no se saltan el límite */
+  const mine = (await db.prepare("INSERT INTO attempts (ip,ts) VALUES (?,?)").bind(who, t).run()).meta.last_row_id;
+  const undo = () => db.prepare("DELETE FROM attempts WHERE rowid=?").bind(mine).run();
+  const ipFails = (await db.prepare("SELECT COUNT(*) n, MIN(ts) f FROM attempts WHERE ip=? AND ts>? AND rowid<?").bind(who, t - WINDOW_MIN * 60, mine).first()) || {};
   if (ipFails.n >= MAX_FAILS_IP) {
+    await undo();
     const wait = Math.max(1, Math.ceil((ipFails.f + WINDOW_MIN * 60 - t) / 60));
     return json({ error: `Demasiados intentos. Espera ${wait} min y vuelve a probar.` }, 429);
   }
-  const glob = (await db.prepare("SELECT COUNT(*) n FROM attempts WHERE ts>?").bind(t - 3600).first()) || {};
-  if (glob.n >= MAX_FAILS_GLOBAL) return json({ error: "Acceso bloqueado temporalmente por seguridad. Prueba dentro de una hora." }, 429);
+  if (!dev) {
+    const glob = (await db.prepare("SELECT COUNT(*) n FROM attempts WHERE ts>? AND rowid<? AND ip NOT LIKE 'dev:%'").bind(t - 3600, mine).first()) || {};
+    if (glob.n >= MAX_FAILS_GLOBAL) { await undo(); return json({ error: "Acceso bloqueado temporalmente por seguridad. Prueba dentro de una hora." }, 429); }
+  }
 
   let body;
   try { body = await readJson(req, 2000); } catch { return json({ error: "Petición no válida" }, 400); }
@@ -133,19 +152,24 @@ async function login(env, req) {
     ok = sameBytes(h, unb64(cfg.pw_hash)) && user === cfg.user;
   }
   if (!ok) {
-    await db.prepare("INSERT INTO attempts (ip,ts) VALUES (?,?)").bind(ip, t).run();
     const left = MAX_FAILS_IP - (ipFails.n || 0) - 1;
     return json({ error: left > 0 ? `Usuario o contraseña incorrectos. Te quedan ${left} intento${left === 1 ? "" : "s"}.` : `Usuario o contraseña incorrectos. Acceso bloqueado ${WINDOW_MIN} min.` }, 401);
   }
-  await db.prepare("DELETE FROM attempts WHERE ip=?").bind(ip).run();
+  await db.prepare("DELETE FROM attempts WHERE ip=?").bind(who).run();
   await db.prepare("DELETE FROM sessions WHERE exp < ?").bind(t).run();
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const tok = b64(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const exp = t + SESSION_HOURS * 3600;
   await db.prepare("INSERT INTO sessions (id,exp,created) VALUES (?,?,?)").bind(await sha256(tok), exp, t).run();
-  return json({ ok: true, exp }, 200, {
-    "set-cookie": `${COOKIE}=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_HOURS * 3600}`,
-  });
+  const res = json({ ok: true, exp });
+  res.headers.append("set-cookie", `${COOKIE}=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_HOURS * 3600}`);
+  if (!dev) {
+    const d = b64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    await db.prepare("DELETE FROM devices WHERE exp < ?").bind(t).run();
+    await db.prepare("INSERT INTO devices (id,exp) VALUES (?,?)").bind(await sha256(d), t + DEVICE_DAYS * 86400).run();
+    res.headers.append("set-cookie", `${DEVICE}=${d}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${DEVICE_DAYS * 86400}`);
+  }
+  return res;
 }
 
 async function logout(env, req) {
@@ -167,23 +191,61 @@ async function listReports(env, url) {
   return json({ reports: rows });
 }
 
+/* Lista de jugadoras de cada circuito: solo se admite un informe de alguien que esté en la suya (NCAA y Nacional no se mezclan) */
+const ROSTER = { ncaa: new Set(JUG.ncaa.map(p => p.id)), nac: new Set(JUG.nac.map(p => p.id)) };
+/* Última barrera: aunque algo falle en el navegador, un dato imposible no llega a la base de datos */
+function badRounds(rounds) {
+  if (rounds.length > 600) return "hay demasiadas vueltas";
+  const lim = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const int = (v, lo, hi) => v == null || (Number.isInteger(v) && v >= lo && v <= hi), num = (v, lo, hi) => v == null || (typeof v === "number" && isFinite(v) && v >= lo && v <= hi);
+  const TYPES = [null, "Torneo", "Práctica", "Clasificación"];
+  for (let i = 0; i < rounds.length; i++) {
+    const r = rounds[i], n = `vuelta ${i + 1}: `; if (!r || typeof r !== "object") return n + "no es válida";
+    if (r.date != null) { const d = typeof r.date === "string" && /^\d{4}-\d\d-\d\d$/.test(r.date) ? new Date(r.date + "T12:00:00Z") : null; if (!d || isNaN(d) || d.toISOString().slice(0, 10) !== r.date || r.date < "2000-01-01" || r.date > lim) return n + "la fecha no es posible"; }
+    if (!TYPES.includes(r.type ?? null)) return n + "el tipo no es válido";
+    if (r.event != null && (typeof r.event !== "string" || r.event.length > 200)) return n + "el torneo no es válido";
+    if (!int(r.score, 1, 200) || !int(r.par, 3, 80) || !int(r.tp, -30, 100) || !int(r.nHoles, 1, 18) || !int(r.rnd, 1, 20)) return n + "el resultado no es posible";
+    if (r.complete && ((r.score == null && r.tp == null) || (r.score != null && (r.score < 55 || r.score > 130)))) return n + "el resultado no es posible";
+    if (r.score != null && r.par != null && r.tp != null && r.score - r.par !== r.tp) return n + "los golpes y el par no cuadran";
+    const H = r.holes == null ? [] : r.holes; if (!Array.isArray(H) || H.length > 18) return n + "los hoyos no son válidos";
+    const seen = new Set(); let sc = 0, pr = 0;
+    for (const h of H) {
+      if (!h || !Number.isInteger(h.h) || h.h < 1 || h.h > 18 || seen.has(h.h) || !Number.isInteger(h.par) || h.par < 3 || h.par > 6 || !Number.isInteger(h.sc) || h.sc < 1 || h.sc > 15 || !int(h.putts, 0, 7) || !int(h.pen, 0, 6) || (h.putts != null && h.putts > h.sc)) return n + "hay un hoyo con datos imposibles";
+      seen.add(h.h); sc += h.sc; pr += h.par;
+    }
+    if (H.length && (r.score !== sc || r.par !== pr)) return n + "la suma de los hoyos no coincide con el resultado";
+    const a = r.agg || {}; for (const [k, hi] of [["putts", 60], ["onep", 18], ["threep", 18], ["birdies", 18], ["eagles", 18], ["pars", 18], ["bogeys", 18], ["dbl", 18], ["triples", 18], ["pen", 20], ["gir", 18], ["fw", 18], ["fwN", 18], ["fwPct", 100], ["scr", 1]]) if (!num(a[k], 0, hi)) return n + "hay una estadística imposible";
+    if (a.fw != null && a.fwN != null && a.fw > a.fwN) return n + "hay más calles acertadas que calles";
+  }
+  return null;
+}
+
 async function saveReport(env, req) {
   if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
   let b;
   try { b = await readJson(req, MAX_DATA + MAX_FILE + 20000); } catch (e) { return json({ error: "El archivo es demasiado grande o no es válido" }, 413); }
   if (!okMode(b.mode) || !okPid(b.pid)) return json({ error: "Jugadora no válida" }, 400);
+  if (!ROSTER[b.mode].has(b.pid)) return json({ error: `Esa jugadora no está en ${b.mode === "ncaa" ? "NCAA" : "Nacional"}` }, 400);
   const period = String(b.period || "").trim().slice(0, 80);
-  if (!period) return json({ error: "Falta el nombre del periodo" }, 400);
+  if (!period) return json({ error: "Falta el nombre del informe" }, 400);
   const data = JSON.stringify(b.data || {});
   if (data.length > MAX_DATA) return json({ error: "Demasiados datos en un solo Excel" }, 413);
   const isPdf = b.data && b.data.kind === "rfeg";
   if (isPdf && !(b.data.sum && typeof b.data.sum === "object")) return json({ error: "El PDF no tiene estadísticas válidas" }, 400);
   if (!isPdf && (!Array.isArray(b.data && b.data.rounds) || !b.data.rounds.length)) return json({ error: "El Excel no tiene vueltas válidas" }, 400);
+  const wrong = isPdf ? null : badRounds(b.data.rounds);
+  if (wrong) return json({ error: `Hay un dato que no puede ser (${wrong}). No se ha guardado nada.` }, 400);
+  /* informes que este sustituye: solo de la misma jugadora y circuito */
+  const rep = Array.isArray(b.replaces) ? b.replaces : []; if (rep.length > 20 || !rep.every(x => typeof x === "string" && /^[0-9a-f-]{36}$/.test(x))) return json({ error: "Informe a sustituir no válido" }, 400);
   const file = typeof b.file_b64 === "string" && b.file_b64.length <= MAX_FILE && /^[A-Za-z0-9+/=]+$/.test(b.file_b64) ? b.file_b64 : null;
   const id = crypto.randomUUID();
   const warnings = JSON.stringify((Array.isArray(b.warnings) ? b.warnings : []).slice(0, 60).map(w => String(w).slice(0, 400)));
-  await env.DB.prepare("INSERT INTO reports (id,mode,pid,period,source,created,data,warnings,file_name,file_b64) VALUES (?,?,?,?,?,?,?,?,?,?)")
-    .bind(id, b.mode, b.pid, period, String(b.source || "").slice(0, 40), now(), data, warnings, String(b.file_name || "").slice(0, 160), file).run();
+  /* guardar el nuevo y borrar el anterior van juntos: o se hacen los dos o ninguno */
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO reports (id,mode,pid,period,source,created,data,warnings,file_name,file_b64) VALUES (?,?,?,?,?,?,?,?,?,?)")
+      .bind(id, b.mode, b.pid, period, String(b.source || "").slice(0, 40), now(), data, warnings, String(b.file_name || "").slice(0, 160), file),
+    ...rep.map(x => env.DB.prepare("DELETE FROM reports WHERE id=? AND mode=? AND pid=?").bind(x, b.mode, b.pid)),
+  ]);
   return json({ ok: true, id, file_saved: !!file });
 }
 
@@ -204,19 +266,6 @@ async function renameReport(env, req, id) {
   return json({ ok: true });
 }
 
-/* vuelve a guardar los datos de un informe leídos de nuevo de su Excel (cuando mejora el lector) */
-async function updateData(env, req, id) {
-  if (!sameOrigin(req)) return json({ error: "Origen no permitido" }, 403);
-  if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Informe no válido" }, 400);
-  let b; try { b = await readJson(req, MAX_DATA + 20000); } catch { return json({ error: "Demasiados datos" }, 413); }
-  const data = JSON.stringify(b.data || {});
-  if (data.length > MAX_DATA) return json({ error: "Demasiados datos en un solo Excel" }, 413);
-  if (!Array.isArray(b.data && b.data.rounds) || !b.data.rounds.length) return json({ error: "El Excel no tiene vueltas válidas" }, 400);
-  const warnings = JSON.stringify((Array.isArray(b.warnings) ? b.warnings : []).slice(0, 60).map(w => String(w).slice(0, 400)));
-  const r = await env.DB.prepare("UPDATE reports SET data=?, warnings=?, source=? WHERE id=?").bind(data, warnings, String(b.source || "").slice(0, 40), id).run();
-  return json({ ok: true, updated: r.meta.changes });
-}
-
 async function getFile(env, id) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Informe no válido" }, 400);
   const r = await env.DB.prepare("SELECT file_name,file_b64 FROM reports WHERE id=?").bind(id).first();
@@ -224,7 +273,7 @@ async function getFile(env, id) {
   const name = (r.file_name || "estadisticas.xlsx").replace(/[^\w.\- ()áéíóúñÁÉÍÓÚÑ]/g, "_");
   return new Response(unb64(r.file_b64), {
     headers: {
-      "content-type": /\.pdf$/i.test(name) ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "content-type": /\.pdf$/i.test(name) ? "application/pdf" : /\.(csv|txt|tsv)$/i.test(name) ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
       "cache-control": "no-store",
       "x-robots-tag": "noindex",
@@ -401,8 +450,6 @@ export async function onRequest(ctx) {
     let m = path.match(/^\/api\/reports\/([0-9a-f-]+)$/);
     if (m && req.method === "DELETE") return await delReport(env, req, m[1]);
     if (m && req.method === "PATCH") return await renameReport(env, req, m[1]);
-    m = path.match(/^\/api\/reports\/([0-9a-f-]+)\/data$/);
-    if (m && req.method === "PUT") return await updateData(env, req, m[1]);
     m = path.match(/^\/api\/reports\/([0-9a-f-]+)\/file$/);
     if (m && req.method === "GET") return await getFile(env, m[1]);
     return json({ error: "No encontrado" }, 404);

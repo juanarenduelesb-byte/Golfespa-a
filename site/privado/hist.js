@@ -33,14 +33,14 @@ window.HistPage = function (C) {
   /* jugadora de la web por pid */
   const byPid = {};
   ["ncaa", "nac"].forEach(m => (J[m] || []).forEach(p => (byPid[p.id] = { p, mode: m })));
-  const inPool = (pid, pool) => { const x = byPid[pid]; return x && (pool === "all" || x.mode === pool); };
+  const inPool = (pid, pool) => { const x = byPid[pid]; return x && x.mode === pool; };
   const link = (n, pid) => {
     const x = pid && byPid[pid];
     return x ? `<a class="hl" href="#/${x.mode}/p/${pid}">${esc(x.p.n)}</a>` : `<span class="hx">${esc(n)}</span>`;
   };
 
   function stats(events, pool) {
-    /* por jugadora (solo las de la web y del grupo elegido: NCAA y Nacional no se mezclan salvo en «Ambas») */
+    /* por jugadora (solo las de la web y del grupo elegido: NCAA y Nacional nunca se mezclan) */
     const P = {};
     const get = (pid, n) => (P[pid] = P[pid] || { pid, n, ev: [], rounds: [], best: null, fo: [0, 0, 0], si: [0, 0, 0], pts: 0, games: 0, titles: 0 });
     for (const e of events) {
@@ -62,7 +62,7 @@ window.HistPage = function (C) {
     const PR = {};
     for (const e of events) for (const m of e.matches) for (const g of m.games) {
       if (g.type !== "foursomes" || g.esp.length !== 2) continue;
-      if (pool !== "all" && !g.pid.some(pid => inPool(pid, pool))) continue;
+      if (!g.pid.some(pid => inPool(pid, pool))) continue;
       const key = g.esp.slice().sort().join(" / ");
       const r = (PR[key] = PR[key] || { a: g.esp.slice().sort(), pids: g.esp.slice().sort().map(n => g.pid[g.esp.indexOf(n)]), rec: [0, 0, 0], last: e, list: [] });
       r.rec[g.pts === 1 ? 0 : g.pts === 0.5 ? 1 : 2]++; r.list.push({ e, m, g });
@@ -138,12 +138,12 @@ window.HistPage = function (C) {
         <div class="kpi"><div class="l">Europeos</div><div class="v">${evs.length}</div><div class="s">${evs.filter(e => e.kind === "girls").length} Sub-18 · ${evs.filter(e => e.kind === "ladies").length} Absoluto</div></div>
         <div class="kpi"><div class="l">Títulos</div><div class="v">${titles}</div><div class="s">${podium} podios en total</div></div>
         <div class="kpi"><div class="l">Eliminatorias ganadas</div><div class="v">${wonTies}/${games}</div><div class="s">${games ? Math.round(100 * wonTies / games) : 0}% de las de match play</div></div>
-        <div class="kpi"><div class="l">Jugadoras de la web</div><div class="v">${S.P.length}</div><div class="s">que han jugado alguno${pool === "all" ? "" : ` (${pool === "ncaa" ? "NCAA" : "Nacional"})`}</div></div>`}
+        <div class="kpi"><div class="l">Jugadoras de la web</div><div class="v">${S.P.length}</div><div class="s">que han jugado alguno${` (${pool === "ncaa" ? "NCAA" : "Nacional"})`}</div></div>`}
       </div>
       ${window.CAL27 ? `<a class="nextlink" href="#/${pool}/cal/${H.kind === "girls" ? "egtc27" : "eltc27"}"><span>Siguiente: ${H.kind === "girls" ? "Europeo Sub-18 2027 en Rungsted (Dinamarca)" : "Europeo Absoluto 2027 en Hilversum (Países Bajos)"}</span><b>Ver el campo y a quién favorece ›</b></a>` : ""}
       </section>`;
 
-    const players = S.P.length ? `<section class="card glass"><h3>Por jugadora <small>${pool === "all" ? "NCAA y Nacional juntas" : pool === "ncaa" ? "solo NCAA" : "solo Nacional"}</small></h3>
+    const players = S.P.length ? `<section class="card glass"><h3>Por jugadora <small>${pool === "ncaa" ? "solo NCAA" : "solo Nacional"}</small></h3>
       <div class="tw"><table><thead><tr><th>Jugadora</th><th class="n">Europeos</th><th class="n">Vueltas</th><th class="n">Media medal</th><th class="n">Mejor puesto</th><th class="n">Foursomes</th><th class="n">Individuales</th><th class="n">Puntos</th></tr></thead><tbody>
       ${S.P.slice().sort((a, b) => b.ev.length - a.ev.length || b.pts - a.pts).map(p => `<tr class="clk${p.pid === H.who ? " me" : ""}" data-hp="${p.pid}"><td class="hp"><span class="row" style="gap:10px;flex-wrap:nowrap">${avatar(byPid[p.pid].p, byPid[p.pid].mode, "sm")}${esc(byPid[p.pid].p.n)}</span></td><td class="n">${p.ev.length}<span class="muted hcodes"> · ${p.ev.map(e => `${KIND[e.kind][0]}${String(e.year).slice(2)}`).join(" ")}</span></td><td class="n">${p.rounds.length}</td><td class="n"><b>${p.rounds.length ? mean(p.rounds).toFixed(1).replace(".", ",") : "—"}</b></td><td class="n">${p.best ? esc(p.best.txt) : "—"}</td><td class="n">${rec(p.fo)}</td><td class="n">${rec(p.si)}</td><td class="n">${num(p.pts)}/${p.games}</td></tr>`).join("")}
       </tbody></table></div><p class="muted" style="font-size:11.5px">G-E-P: ganados, empatados y perdidos. S/A + año: Sub-18 o Absoluto. Toca una fila para ver solo sus europeos.</p></section>` : "";

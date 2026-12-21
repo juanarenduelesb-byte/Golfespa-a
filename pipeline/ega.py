@@ -241,7 +241,7 @@ def enlazar(ev, jug):
             g["pid"] = [next((p.get("pid") for q, p in R if p["n"] == n), None) or buscar(n) for n in g["esp"]]
 
 def main():
-    jtxt = open(os.path.join(ROOT, "site", "privado", "jugadoras.js"), encoding="utf-8").read()
+    jtxt = open(os.path.join(ROOT, "lib", "jugadoras.json"), encoding="utf-8").read()
     J = json.loads(jtxt[jtxt.index("{"):jtxt.rindex("}") + 1])
     jug = [{"id": p["id"], "n": p["n"]} for k in ("ncaa", "nac") for p in J[k]]
     out = []

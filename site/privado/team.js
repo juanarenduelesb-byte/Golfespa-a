@@ -49,7 +49,7 @@ window.SelPages = function (C) {
     if (SGK[k]) return m.sg ? m.sg[SGK[k]] : null;
     if (k === "best") return m.best.tp;
     if (k === "worst") return m.worst.tp;
-    if (k === "recent") { const l = m.list.slice(-5); return l.length ? mean(l.map(r => r.tp)) : null; }
+    if (k === "recent") { const l = m.list.slice(-5); return l.length && l.every(r => r.tp != null) ? mean(l.map(r => r.tp)) : null; }
     const v = m[k];
     return v == null || (typeof v === "number" && !isFinite(v)) ? null : v;
   }
@@ -70,7 +70,7 @@ window.SelPages = function (C) {
 
   /* ---------- universo de jugadoras ---------- */
   function universe(pool, match) {
-    const modes = pool === "all" ? ["ncaa", "nac"] : [pool];
+    const modes = [pool];   /* NCAA y Nacional nunca se juntan */
     return modes.flatMap(m => (J[m] || []).map(p => {
       const rs = (st.reports[m] || []).filter(r => r.pid === p.id).sort((a, b) => a.created - b.created);
       const key = m + ":" + p.id;
@@ -88,7 +88,7 @@ window.SelPages = function (C) {
     const out = [];
     list.forEach(e => {
       if (xr.some(r => r.date >= e.a && r.date <= addDays(e.b, 1))) return;
-      e.r.forEach((tp, i) => out.push({ id: `pub|${e.e}|${i}`, pub: true, complete: true, type: "Torneo", event: e.n, rnd: i + 1, date: minDate(addDays(e.a, i), e.b), tp, par: e.par, score: e.par + tp, src: "web" }));
+      e.r.forEach((tp, i) => out.push({ id: `pub|${e.e}|${i}`, pub: true, complete: true, type: "Torneo", event: e.n, rnd: i + 1, date: minDate(addDays(e.a, i), e.b), tp, par: e.par, score: e.par != null ? e.par + tp : null, src: "web" }));
     });
     return out;
   }
@@ -101,7 +101,7 @@ window.SelPages = function (C) {
   function roundsOf(u, F) {
     if (!u.rs.length) return [];
     let rounds = F.scope === "last" ? u.rs[u.rs.length - 1].data.rounds : E.mergeRounds(u.rs);
-    rounds = rounds.filter(r => r.complete && (F.type === "todas" || (F.type === "torneo" ? r.type === "Torneo" : r.type !== "Torneo")) && (!F.from || !r.date || r.date >= F.from) && (!F.to || !r.date || r.date <= F.to))
+    rounds = rounds.filter(r => r.complete && E.inBasis(r, F.type) && (!F.from || !r.date || r.date >= F.from) && (!F.to || !r.date || r.date <= F.to))
       .slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
     if (F.lastN > 0) rounds = rounds.slice(-F.lastN);
     return rounds;
@@ -381,7 +381,7 @@ window.SelPages = function (C) {
             <button class="btn sm danger" id="xreset" title="Volver al diseño inicial">Restablecer</button>
           </div>
         </div>
-        ${pool === "all" ? `<div class="warnbox" style="margin-top:12px"><b>Estás mezclando NCAA y Nacional.</b> Solo tiene sentido para elegir un equipo nacional. Los campos de EE. UU. y de España no tienen la misma dificultad y los scores no están ajustados por campo: compara con prudencia.</div>` : ""}
+        
         <div class="filters">
           <div class="fld"><label>Vueltas</label><div class="seg"><button data-xf="type:torneo" aria-pressed="${X.type === "torneo"}">Torneo</button><button data-xf="type:practica" aria-pressed="${X.type === "practica"}">Práctica</button><button data-xf="type:todas" aria-pressed="${X.type === "todas"}">Todas</button></div></div>
           <div class="fld"><label>Informes</label><div class="seg"><button data-xf="scope:all" aria-pressed="${X.scope === "all"}">Todos (unidos)</button><button data-xf="scope:last" aria-pressed="${X.scope === "last"}">Solo el último</button></div></div>
@@ -524,9 +524,9 @@ window.SelPages = function (C) {
   };
   /* próximos torneos por equipos: eligiendo uno se rellena todo */
   const EVENTS = [
-    { id: "eltc27", l: "Europeo Absoluto Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "hilversum", pool: "all", src: "EGA", match: { re: "european ladies.{0,3} team|europeo absoluto.*equipos|europeo femenino.*equipos", a: "2027-07-05", b: "2027-07-11" } },
+    { id: "eltc27", l: "Europeo Absoluto Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "hilversum", pool: null, src: "EGA", match: { re: "european ladies.{0,3} team|europeo absoluto.*equipos|europeo femenino.*equipos", a: "2027-07-05", b: "2027-07-11" } },
     { id: "egtc27", l: "Europeo Sub-18 Femenino por Equipos", year: 2027, date: "6–10 jul 2027", fmt: "eltc", course: "rungsted", pool: "nac", note: "Solo pueden jugar sub-18: comprueba la edad límite en el reglamento y quita a quien no cumpla.", src: "EGA", match: { re: "european girls.{0,3} team|europeo sub.?18.*equipos|europeo.*girls", a: "2027-07-05", b: "2027-07-11" } },
-    { id: "watc27", l: "Mundial por Equipos (Espirito Santo)", year: 2027, date: "2027", fmt: "watc", course: "p72", venue: "Royal Golf Dar Es Salam · Rabat (Marruecos)", pool: "all", note: "El recorrido concreto aún no está publicado: se usa un par 72 estándar.", src: "IGF", match: { re: "espirito santo|world amateur team|mundial.*equipos", a: "2027-01-01", b: "2027-12-31" } },
+    { id: "watc27", l: "Mundial por Equipos (Espirito Santo)", year: 2027, date: "2027", fmt: "watc", course: "p72", venue: "Royal Golf Dar Es Salam · Rabat (Marruecos)", pool: null, note: "El recorrido concreto aún no está publicado: se usa un par 72 estándar.", src: "IGF", match: { re: "espirito santo|world amateur team|mundial.*equipos", a: "2027-01-01", b: "2027-12-31" } },
     { id: "ncaa", l: "Torneo universitario NCAA", date: "formato habitual", fmt: "ncaa", course: "p72", pool: "ncaa" },
     { id: "otro", l: "Otro torneo", date: "eliges formato y campo", fmt: null, course: null },
   ];
@@ -560,12 +560,12 @@ window.SelPages = function (C) {
     const el = document.getElementById("cres"); if (el && pending && pending.draw) pending.draw(d);
   }
 
-  /* jugadoras disponibles: el grupo (NCAA, Nacional o Ambas) se elige arriba; al elegir torneo se cambia solo */
+  /* jugadoras disponibles: el grupo (NCAA o Nacional) se elige arriba; al elegir torneo se cambia solo */
   function whoBlock(pool, U, forced, excluded) {
     const list = U.filter(hasData);
     const nF = list.filter(u => forced.includes(u.key)).length, nX = list.filter(u => excluded.includes(u.key)).length;
     const chip = u => { const st2 = forced.includes(u.key) ? "f" : excluded.includes(u.key) ? "x" : ""; return `<button data-cp="${u.key}" class="tri ${st2}" title="${st2 === "f" ? "Fija: siempre en el equipo" : st2 === "x" ? "No disponible" : "Disponible"}">${st2 === "f" ? "📌 " : st2 === "x" ? "✕ " : ""}${esc(u.p.n)}</button>`; };
-    const modes = pool === "all" ? ["ncaa", "nac"] : [pool];
+    const modes = [pool];
     const groups = modes.map(m => { const g = list.filter(u => u.mode === m); return g.length ? `${pool === "all" ? `<div class="h4" style="margin-top:10px">${m === "ncaa" ? "NCAA" : "Nacional"} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">(${g.length})</span></div>` : ""}<div class="pick">${g.map(chip).join("")}</div>` : ""; }).join("");
     return `<div class="who">
         <div class="row" style="justify-content:space-between;gap:8px;align-items:baseline">
@@ -574,7 +574,7 @@ window.SelPages = function (C) {
         </div>
         ${groups || `<p class="muted">Ninguna jugadora de este grupo tiene un Excel subido todavía.</p>`}
         ${(() => { const no = U.filter(u => !hasData(u)); return no.length ? `<details class="adv" style="margin-top:8px"><summary>${no.length} sin Excel subido: no cuentan</summary><p class="muted" style="font-size:12.5px;margin:6px 0 0">${no.map(u => esc(u.p.n)).join(" · ")}</p></details>` : ""; })()}
-        ${pool === "all" ? `<div class="muted" style="font-size:12px;margin-top:8px">NCAA y Nacional juntas: los scores no se ajustan por la dificultad de cada campo (EE. UU. contra España).</div>` : ""}
+        
       </div>`;
   }
   function renderCombos(pool, $app, shell, bindShell) {
@@ -653,7 +653,7 @@ window.SelPages = function (C) {
     const re = () => { saveC(); const y = window.scrollY; renderCombos(pool, $app, shell, bindShell); window.scrollTo(0, y); };
     $app.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => {
       const ev = EVENTS.find(e => e.id === b.dataset.ev); applyEvent(ev.id); saveC();
-      if (ev.pool && ev.pool !== pool) { toast(ev.pool === "all" ? "Equipo nacional: se miran NCAA y Nacional juntas" : ev.pool === "nac" ? "Torneo sub-18: se miran las nacionales" : "Torneo universitario: se miran las NCAA"); location.hash = `#/${ev.pool}/comb`; return; }
+      if (ev.pool && ev.pool !== pool) { toast(ev.pool === "nac" ? "Torneo sub-18: se miran las nacionales" : "Torneo universitario: se miran las NCAA"); location.hash = `#/${ev.pool}/comb`; return; }
       re();
     }));
     const fm = $app.querySelector("#cfmt"); if (fm) fm.addEventListener("change", () => { const P = PRESETS[fm.value]; Object.assign(Cc, { preset: fm.value, N: P.N, K: P.K, R: P.R, foursomes: P.foursomes, fourball: P.fourball, singles: P.singles }); re(); });
@@ -776,7 +776,7 @@ window.SelPages = function (C) {
     </section>`;
   }
   function profile(k, uBy, F, pool) {
-    const u = uBy[k]; const rounds = E.mergeRounds(u.rs).filter(r => r.complete && (r.type === "Torneo" || +Cc.practice > 0) && (!Cc.from || !r.date || r.date >= Cc.from));
+    const u = uBy[k]; const rounds = E.mergeRounds(u.rs).filter(r => r.complete && (r.type === "Torneo" || (r.type && +Cc.practice > 0)) && (!Cc.from || !r.date || r.date >= Cc.from));
     return rounds.length ? E.compute(rounds, "todas") : null;
   }
   function matchCard(d, uBy, mBy, F, pool) {
@@ -830,7 +830,7 @@ window.SelPages = function (C) {
     return `<section class="card glass"><h3>Cómo se calcula y sus límites</h3><ul class="why">
       <li>Para cada jugadora se usan sus vueltas reales hoyo a hoyo${+Cc.practice ? ` (práctica con peso ${Cc.practice === 1 ? "completo" : "de la mitad"})` : " de torneo"}${+Cc.halfLife ? `, pesando más las recientes (una vuelta de hace ${Cc.halfLife} días pesa la mitad)` : ""}. Se simula el torneo ${d.sp ? d.sp.S.toLocaleString("es-ES") : "2.000"} veces en ${esc(courseOf().l)} (${F.course[3]} pares 3, ${F.course[4]} pares 4 y ${F.course[5]} pares 5${F.course.pars ? ", en el orden de su tarjeta" : ""}), eligiendo vueltas y hoyos de su propio historial. La longitud y la dificultad del campo no se tienen en cuenta: solo cuántos pares 3, 4 y 5 tiene y en qué orden.</li>
       <li>Con pocas vueltas no sabemos bien su nivel: se añade un margen de duda que se reduce con cada vuelta. Por eso una jugadora con 4 vueltas muy buenas no pasa automáticamente por delante de otra con 20 vueltas sólidas.</li>
-      <li>Los scores no se ajustan por la dificultad de cada campo ni por el tiempo: quien haya jugado campos más duros sale perjudicada. Es el límite más importante${pool === "all" ? ", y pesa más al mezclar NCAA y Nacional" : ""}.</li>
+      <li>Los scores no se ajustan por la dificultad de cada campo ni por el tiempo: quien haya jugado campos más duros sale perjudicada. Es el límite más importante.</li>
       <li>No mide lo que no está en los Excel: estado físico, experiencia en ese campo, química del equipo o rendimiento bajo presión en partidos de selección. Es una herramienta para decidir con datos, no un sustituto del criterio del seleccionador.</li>
       <li>La simulación usa siempre la misma semilla: con los mismos datos y ajustes da el mismo resultado.</li>
     </ul></section>`;
@@ -902,7 +902,7 @@ window.SelPages = function (C) {
           <div><span class="muted">Campo</span><b>${esc(co.l)} · par ${par}</b></div>
           <div><span class="muted">Cambiar</span><a href="#/${pool}/comb">Elegir otro torneo o campo en «Combinaciones»</a></div>
         </div>
-        ${cand.length < 2 ? `<div class="warnbox" style="margin-top:12px">Hacen falta al menos dos jugadoras con vueltas${pool !== "all" ? `; prueba con «Ambas»` : ""}.</div>` : `
+        ${cand.length < 2 ? `<div class="warnbox" style="margin-top:12px">Hacen falta al menos dos jugadoras con vueltas.</div>` : `
         <div class="row" style="margin-top:14px;align-items:flex-end">
           ${[0, 1].map(i => `<div class="fld" style="margin:0;flex:1;min-width:220px"><label for="pp${i}">Jugadora ${i ? "B" : "A"}</label><select class="inp" id="pp${i}">${cand.map(x => `<option value="${x.key}" ${sel[i] === x.key ? "selected" : ""} ${sel[1 - i] === x.key ? "disabled" : ""}>${esc(x.u.p.n)}${pool === "all" ? ` · ${x.u.mode === "ncaa" ? "NCAA" : "Nac."}` : ""} (${x.m.n} v.)</option>`).join("")}</select></div>`).join("")}
           <button class="btn sm" id="pswap" title="Intercambiar">⇄</button>

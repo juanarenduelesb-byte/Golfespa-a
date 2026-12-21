@@ -28,7 +28,7 @@
      o = { practice, halfLife, ref, from, to, lastN, groupPool: {3:[],4:[],5:[]} (hoyos de todo el grupo),
            event: {re, a, b} (torneo para el que se elige), eventManual: [sobre el par…], course: {3,4,5} } */
   function model(rounds, o = {}) {
-    let use = (rounds || []).filter(r => r.complete && ((r.holes && r.holes.length >= 18) || ((r.pub || r.roundOnly) && (r.tp != null || (r.score != null && r.par != null)))) && (r.type === "Torneo" || o.practice > 0) && inRange(r.date, o))
+    let use = (rounds || []).filter(r => r.complete && ((r.holes && r.holes.length >= 18) || ((r.pub || r.roundOnly) && (r.tp != null || (r.score != null && r.par != null)))) && (r.type === "Torneo" || (r.type && o.practice > 0)) && inRange(r.date, o))
       .slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
     /* las vueltas del propio torneo no entran en el historial: se usan aparte para ajustar el nivel */
     const evR = o.event ? use.filter(r => isEvent(r, o.event)) : [];
@@ -37,7 +37,7 @@
     if (!use.length) return null;
     const pool = { 3: [], 4: [], 5: [] };
     const R = use.map(r => {
-      if (!r.holes || !r.holes.length) { const tp = r.tp != null ? r.tp : r.score - r.par; return { r, pub: true, by: null, tp, par: r.par || 72, comp: compOf(r.par || 72) }; }
+      if (!r.holes || !r.holes.length) { const tp = r.tp != null ? r.tp : r.score - r.par; return { r, pub: true, by: null, tp, par: r.par ?? null, comp: compOf(r.par || 72) }; }
       const by = { 3: [], 4: [], 5: [] };
       r.holes.forEach(h => { if (by[h.par]) { by[h.par].push(h.sc - h.par); pool[h.par].push(h.sc - h.par); } });
       return { r, by, tp: r.score - r.par, par: r.par, comp: { 3: by[3].length, 4: by[4].length, 5: by[5].length } };
@@ -77,7 +77,7 @@
     return {
       n, nT: R.filter(x => x.r.type === "Torneo").length, nP: R.filter(x => x.r.type !== "Torneo").length, nX: R.filter(x => !x.pub || x.r.roundOnly).length, nW: R.filter(x => x.pub && !x.r.roundOnly).length,
       effN, R, cum, shape, shapeArr, sd, sdUse, levelSd, shift, ev,
-      tpMean, parMean: mean(R.map(x => x.par)),
+      tpMean, parMean: mean(R.map(x => x.par).filter(v => v != null)),
       recent: mean(tps.slice(-5)), recentN: Math.min(5, n), from: use[0].date, to: use[use.length - 1].date,
       exp: c => expBase(c) + shift, expBase,
     };
@@ -275,7 +275,7 @@
      y qué score hace con y sin green en regulación. Con pocos datos, cada tasa se acerca a la media del grupo. */
   const PT = [3, 4, 5];
   function holeCounts(rounds, o = {}) {
-    const all = (rounds || []).filter(r => r.complete && (r.type === "Torneo" || o.practice > 0) && inRange(r.date, o));
+    const all = (rounds || []).filter(r => r.complete && (r.type === "Torneo" || (r.type && o.practice > 0)) && inRange(r.date, o));
     const use = all.filter(r => r.holes && r.holes.length);
     const c = { n: use.length, fw: [0, 0], g: { "3": [0, 0], "4f": [0, 0], "4m": [0, 0], "5f": [0, 0], "5m": [0, 0] }, eG: {}, eM: {}, d: {} };
     PT.forEach(t => { c.eG[t] = [0, 0]; c.eM[t] = [0, 0]; c.d[t] = [0, 0, 0, 0, 0, 0]; });

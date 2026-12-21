@@ -1,4 +1,4 @@
-// Genera site/privado/jugadoras.js: la lista de jugadoras (NCAA y Nacional) que usa el área privada.
+// Genera lib/jugadoras.json (fuera de la carpeta pública; solo la entrega la función con sesión iniciada): la lista de jugadoras (NCAA y Nacional) que usa el área privada.
 // Sale de los mismos datos que la web pública (index.html), así que no hay que mantener dos listas.
 import fs from "fs"; import vm from "vm"; import path from "path"; import { fileURLToPath } from "url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,7 +34,7 @@ function pubRounds(p, mode) {
     if (!par && r.tot != null && r.tp != null) { const x = (r.tot - r.tp) / nR; if (Number.isInteger(x) && x >= 68 && x <= 74) par = x; }
     const tps = r.rounds.map(v => { const t = String(v).trim().toUpperCase(); if (t === "E") return 0; if (/^[+-]\d+$/.test(t)) return +t; if (/^\d+$/.test(t) && +t >= 55 && +t <= 120) return par ? +t - par : null; return null; });
     if (tps.some(v => v == null)) continue;
-    out.push({ e: eid, n: ev.n, a: ev.a, b: ev.b || ev.a, loc: ev.loc || "", par: par || 72, r: tps });
+    out.push({ e: eid, n: ev.n, a: ev.a, b: ev.b || ev.a, loc: ev.loc || "", par: par || null, r: tps });
   }
   return out.sort((x, y) => (x.a < y.a ? -1 : 1));
 }
@@ -56,10 +56,9 @@ out.rk = RG ? { t: RG.t, d: RG.d, by: Object.fromEntries(RG.rows.filter(r => r[3
 if (RG) { const cy = {}; RG.rows.forEach(r => { if (r[4] && r[5]) (cy[r[5]] = cy[r[5]] || {})[r[4]] = ((cy[r[5]] || {})[r[4]] || 0) + 1; }); out.rk.catByYear = Object.fromEntries(Object.entries(cy).map(([y, o]) => [y, Object.entries(o).sort((a, b) => b[1] - a[1])[0][0]])); }
 /* circulares de la RFEG que ha encontrado la actualización diaria (son públicas) */
 out.circ = (ctx.AUTO && ctx.AUTO.circ) || [];
-const txt = "/* Lo genera pipeline/jugadoras.mjs a partir de index.html. No editar a mano. */\nwindow.JUG=" + JSON.stringify(out) + ";\n";
-fs.mkdirSync(path.join(root, "site/privado"), { recursive: true });
-const f = path.join(root, "site/privado/jugadoras.js");
+const txt = JSON.stringify(out) + "\n";
+const f = path.join(root, "lib/jugadoras.json");
 const old = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
 if (old !== txt) fs.writeFileSync(f, txt);
 const nRes = Object.values(out.res).reduce((a, l) => a + l.reduce((b, e) => b + e.r.length, 0), 0);
-console.log(`jugadoras.js: ${out.ncaa.length} NCAA, ${out.nac.length} nacionales, ${nRes} vueltas públicas de ${Object.keys(out.res).length} jugadoras${old === txt ? " (sin cambios)" : ""}`);
+console.log(`jugadoras.json: ${out.ncaa.length} NCAA, ${out.nac.length} nacionales, ${nRes} vueltas públicas de ${Object.keys(out.res).length} jugadoras${old === txt ? " (sin cambios)" : ""}`);

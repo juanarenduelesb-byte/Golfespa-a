@@ -95,7 +95,7 @@
         const L = (m.list || []).filter(x => x.tp != null).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
         const tps = L.map(x => x.tp);
         return { p, rs: r.rs, m, L, tps, avg: mean(tps), sd: sd(tps), best: tps.length ? Math.min(...tps) : null, l5: tps.length >= 8 ? mean(tps.slice(-5)) : null };
-      }).filter(Boolean).sort((a, b) => a.avg - b.avg);
+      }).filter(r => r && r.tps.length).sort((a, b) => a.avg - b.avg);
       const withX = players(md).filter(p => playerStats(md, p, basis, "all").rs.length).length, noX = players(md).length - withX;
       const allR = rows.flatMap(r => r.L.map(x => ({ ...x, r }))).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
       const tpsAll = allR.map(x => x.tp), gAvg = mean(tpsAll), LP = E.LPGA;
