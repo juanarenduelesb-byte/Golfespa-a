@@ -370,7 +370,7 @@
           ${rs.length || ps.length ? `<nav class="subnav noprint"><a href="#/${m}/p/${pid}" aria-current="${t === "dash" ? "page" : "false"}">Dashboard personal</a><a href="#/${m}/p/${pid}/informes" aria-current="${t === "informes" ? "page" : "false"}">Informes y subir archivos</a></nav>` : ""}</div>
         <div class="row" style="margin-top:14px">${avatar(p, m, "lg")}<div><h2 style="font-size:22px">${esc(p.n)}</h2>
           <div class="muted">${esc(m === "ncaa" ? `${p.uni}${p.cls ? " · " + p.cls : ""}${p.home ? " · " + p.home : ""}` : `${p.cat}${p.by ? " · nacida en " + p.by : ""}${p.fed ? " · " + p.fed : ""}`)}</div>
-          ${rs.length ? `<div class="muted" style="font-size:12.5px">${rs.length} informe${rs.length > 1 ? "s" : ""} · ${t === "dash" ? "el dashboard une todos sus informes sin repetir vueltas" : ""}</div>` : ""}</div></div>
+          ${rs.length ? `<div class="muted" style="font-size:12.5px">${rs.length} informe${rs.length > 1 ? "s" : ""}${t === "dash" ? " · el dashboard une todos sus informes sin repetir vueltas" : ""}</div>` : ""}</div></div>
         <div id="pmap" class="pmap"></div>
       </section>`;
     if (t === "dash") {
@@ -496,7 +496,7 @@
       return { r, same, changed, all: O.every(o => parsed.rounds.some(n => E.compareRound(o, n))) };
     }).filter(o => o.same.length || o.changed.length);
   }
-  const block = (cls, icon, title, items, empty, open) => `<details class="pv-b ${cls}" ${open ? "open" : ""}><summary><i aria-hidden="true">${icon}</i><b>${title}</b><span class="pv-n">${items.length}</span></summary>${items.length ? `<ul>${items.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : `<p class="muted">${empty}</p>`}</details>`;
+  const block = (cls, icon, title, items, empty, open) => (cls === "rv" && !items.length) ? block("ok", "✓", "Nada que revisar", items, empty, false) : `<details class="pv-b ${cls}" ${open ? "open" : ""}><summary><i aria-hidden="true">${icon}</i><b>${title}</b><span class="pv-n">${items.length}</span></summary>${items.length ? `<ul>${items.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : `<p class="muted">${empty}</p>`}</details>`;
   const whoBox = (w, p, what) => {
     if (w.s === "full") return `<div class="pv-who ok"><b>✓ Es de ${esc(p.n)}.</b> Su nombre está en el ${what}.</div>`;
     const md = w.q && w.q.md, t = w.s === "other" ? `Este ${what} parece de ${esc(w.found)}${md ? ` (${MODES[md].t})` : ""}, no de ${esc(p.n)}.` : w.s === "partial" ? `El nombre del ${what} coincide solo en parte con ${esc(p.n)}. Podría ser otra jugadora con un apellido igual.` : `El ${what} no dice de quién es.`;
@@ -541,7 +541,7 @@
         ${block("dr", "–", "Se ha descartado", drop, "Nada: se ha usado todo el Excel.", drop.length && drop.length <= 3)}
         <details class="pv-b tb" ${R.length <= 12 ? "open" : ""}><summary><i aria-hidden="true">≡</i><b>Las vueltas, tal como se van a guardar</b><span class="pv-n">${R.length}</span></summary>
           <div class="tw"><table><thead><tr><th>Fecha</th><th>Torneo o campo</th><th>Tipo</th><th class="n">Hoyos</th><th class="n">Golpes</th><th class="n">+/−</th><th class="n">Birdies</th><th class="n">GIR</th><th class="n">Calles</th><th class="n">Putts</th></tr></thead><tbody>${R.slice().sort((a, b) => (a.date || "9").localeCompare(b.date || "9")).map(row).join("")}</tbody></table></div>
-          <p class="muted" style="font-size:12px;margin:6px 0 0">«—» = no viene en el Excel o no está claro. En gris, vueltas que no entran en las medias de score.${R.some(r => r.approxDate) ? " * Primer día del torneo." : ""}</p></details>
+          <p class="muted" style="font-size:12px">«—» = no viene en el Excel o no está claro. En gris, vueltas que no entran en las medias de score.${R.some(r => r.approxDate) ? " * Primer día del torneo." : ""}</p></details>
         ${parsed.colmap ? `<div class="pv-cols"><span class="muted">Columnas usadas: ${esc(mapSummary(parsed))}</span><button class="btn sm" id="fixcols">Corregir columnas</button></div>` : ""}
         ${ov.length ? `<div class="pv-ask" id="pvdup"><b>${esc(first(p.n))} ya tiene ${pls(ov.reduce((a, o) => a + o.same.length + o.changed.length, 0), "vuelta", "vueltas")} de este Excel guardada${ov.reduce((a, o) => a + o.same.length + o.changed.length, 0) > 1 ? "s" : ""} en ${ov.map(o => `«${esc(o.r.period)}»`).join(", ")}.</b>
           ${chg.length ? `<ul>${chg.slice(0, 6).map(([a, b]) => `<li>${esc(E.labelR(b))}: antes ${esc(sTxt(a))}, ahora ${esc(sTxt(b))}.</li>`).join("")}${chg.length > 6 ? `<li>y ${chg.length - 6} más con cambios.</li>` : ""}</ul>` : ""}
@@ -666,13 +666,14 @@
     const k = (key, l, d, u, s) => S[key] ? KPI(l, pfmt(S[key].res, d, u), `${S[key].ref != null ? `ref. ${pfmt(S[key].ref, d, u)} ${pdfCmp(key, S[key], "ref")} · ` : ""}${S[key].temp != null ? `temp. ${pfmt(S[key].temp, d, u)} ${pdfCmp(key, S[key], "temp")}` : s || ""}`) : "";
     $app.innerHTML = shell("list", `
       <div class="row noprint" style="justify-content:space-between"><a class="btn sm" href="#/${m}/p/${rep.pid}">${ICON.back} ${esc(p.n)}</a>
-        <div class="row">${rep.has_file ? `<a class="btn" href="/api/reports/${rep.id}/file" target="_blank" rel="noopener">${ICON.pdf} PDF original</a>` : ""}<button class="btn" onclick="window.print()">Imprimir</button></div></div>
+        <div class="row">${rep.has_file ? `<a class="btn" href="/api/reports/${rep.id}/file" target="_blank" rel="noopener">${ICON.pdf} PDF original</a>` : ""}<button class="btn" id="pdprint2">Imprimir</button></div></div>
       <section class="card glass"><div class="eyebrow">Resumen estadístico · RFEG Golf Stats</div><h2>${esc(rep.period)}</h2>
         <div class="muted">${esc(p.n)}${meta.hcp ? ` · hándicap ${esc(meta.hcp)}` : ""}${S.n ? ` · ${S.n} vueltas` : ""} · subido el ${tsDate(rep.created)}</div>
         <div class="kpis" style="margin-top:14px">${k("score", "Score medio", 2, "")}${k("fir", "Calles cogidas", 1, "%")}${k("gir", "Greenes en regulación", 1, "%")}${k("putts", "Putts por vuelta", 1, "")}${k("ud", "Up & down", 1, "%")}${k("sgp", "Strokes gained putt", 2, "", "por día")}</div>
         <p class="muted" style="font-size:12px;margin:10px 0 0">«Ref.» es la referencia que pone la aplicación y «Temp.» su media de la temporada. El resultado va en verde si es mejor que la referencia y en rojo si es peor; la flecha ▲/▼ dice si mejora o empeora su media de la temporada.</p></section>
       ${secs}`);
     bindShell();
+    document.getElementById("pdprint2").addEventListener("click", () => window.print());
   }
   /* ---------- elegir columnas a mano (cuando el Excel no se reconoce solo, o para corregir) ---------- */
   const MAPF = {
