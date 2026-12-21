@@ -74,6 +74,7 @@
         const cx = o.x + (o.w || 0) / 2;
         let k = 0, d = 1e9;
         cols.forEach((c, i) => { const dd = Math.abs(c.x - cx); if (dd < d) { d = dd; k = i; } });
+        if (d > 45) { out.lost = (out.lost || 0) + 1; return; }
         v[k] = (v[k] ? v[k] + " " : "") + o.s.trim();
       });
       const row = { l: label, v };
@@ -84,8 +85,12 @@
     return out;
   }
 
-  /* números: «83.33%» → 83.33 · «0 / 3» → 0 · «4.32 / 4.67» → 4.32 · «79.31 %» → 79.31 */
-  const num = s => { if (s == null) return null; const m = String(s).replace(",", ".").match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
+  /* números: «83.33%» → 83.33 · «0 / 3» → 0 · «4.32 / 4.67» → 4.32 · «19 (100.00%)» → 19.
+     La celda tiene que ser exactamente un número, una pareja «a / b» o «a (b%)». Si trae otra cosa (dos valores pegados, texto), no se adivina: vacío. */
+  const N1 = "[-−+]?\\d+(?:[.,]\\d+)?\\s*%?", NUM = new RegExp(`^(${N1})(?:\\s*\\/\\s*(${N1}))?(?:\\s*\\(\\s*${N1}\\s*\\))?$`);
+  const toN = t => +t.replace("−", "-").replace(",", ".").replace(/[%\s]/g, "");
+  const num = s => { const m = s == null ? null : String(s).trim().match(NUM); return m ? toN(m[1]) : null; };
+  const den = s => { const m = s == null ? null : String(s).trim().match(NUM); return m && m[2] ? toN(m[2]) : null; };
   function find(st, secRx, grpRx, rowRx) {
     for (const s of st.sections) {
       if (!secRx.test(s.name)) continue;
@@ -97,27 +102,39 @@
     }
     return null;
   }
-  /* las cifras clave que se comparan entre torneos */
-  function metrics(st) {
-    const k = {};
-    const put = (key, x) => { if (x && x.res != null) k[key] = x; };
-    put("score", find(st, /Resultado/, /Vueltas completas/i, /^Score/i));
-    put("p3", find(st, /Resultado/, /PARES/i, /^Pares 3/i));
-    put("p4", find(st, /Resultado/, /PARES/i, /^Pares 4/i));
-    put("p5", find(st, /Resultado/, /PARES/i, /^Pares 5/i));
-    put("fir", find(st, /Salida/, /Precisi/i, /^Cogidas/i));
-    put("gir", find(st, /Aproximaci/, /^Green en regulaci/i, /^Cogidos/i));
-    put("ud", find(st, /Recuperaci/, /Promedio/i, /^Up & Down$/i));
-    put("ss", find(st, /Recuperaci/, /Promedio/i, /^Sand Save$/i));
-    put("scr", find(st, /Recuperaci/, /Promedio/i, /^Scramble U&D/i));
-    put("putts", find(st, /Putts/, /Promedio de Putts/i, /^Por vuelta/i));
-    put("3p", find(st, /Putts/, /Promedio de Putts/i, /3 Putts/i));
-    put("sgp", find(st, /Putts/, /Strokes Gained/i, /^SGP Promedio/i));
+  /* las cifras clave que se comparan entre torneos: [clave, apartado, bloque, fila, nombre, mínimo, máximo, ¿porcentaje?] */
+  const KEYS = [
+    ["score", /Resultado/, /Vueltas completas/i, /^Score/i, "Score medio", 55, 130],
+    ["p3", /Resultado/, /PARES/i, /^Pares 3/i, "Media en pares 3", 1, 9], ["p4", /Resultado/, /PARES/i, /^Pares 4/i, "Media en pares 4", 2, 10], ["p5", /Resultado/, /PARES/i, /^Pares 5/i, "Media en pares 5", 2, 12],
+    ["fir", /Salida/, /Precisi/i, /^Cogidas/i, "Calles", 0, 100, 1], ["gir", /Aproximaci/, /^Green en regulaci/i, /^Cogidos/i, "Greenes en regulación", 0, 100, 1],
+    ["ud", /Recuperaci/, /Promedio/i, /^Up & Down$/i, "Up & down", 0, 100, 1], ["ss", /Recuperaci/, /Promedio/i, /^Sand Save$/i, "Salvadas de bunker", 0, 100, 1], ["scr", /Recuperaci/, /Promedio/i, /^Scramble U&D/i, "Scrambling", 0, 100, 1],
+    ["putts", /Putts/, /Promedio de Putts/i, /^Por vuelta/i, "Putts por vuelta", 15, 60], ["3p", /Putts/, /Promedio de Putts/i, /3 Putts/i, "Greenes a 3 putts", 0, 18],
+    ["sgp", /Putts/, /Strokes Gained/i, /^SGP Promedio/i, "Strokes gained putt", -20, 20],
+  ];
+  function metrics(st, msg) {
+    const k = {}, no = [], M = msg || { drop: [], review: [] };
+    const zero = n => /^0([.,]0+)?(\s*[(/].*)?$/.test(String(n || "").trim());
+    for (const [key, a, b, c, name, lo, hi, pc] of KEYS) {
+      const x = find(st, a, b, c); if (!x) { no.push(name); continue; }
+      const raw = String(x.raw[0] || "").trim(), out = v => v != null && (v < lo || v > hi);
+      if (raw && x.res == null) M.review.push(`${name}: el PDF pone «${raw}» y no es un número claro. Se queda vacío.`);
+      if (out(x.res)) { M.review.push(`${name}: ${raw} no es un valor posible. Se queda vacío.`); x.res = null; x.raw[0] = ""; }
+      if (out(x.ref)) x.ref = null; if (out(x.temp)) x.temp = null;
+      /* muestra 0: no lo ha hecho ninguna vez, así que un «0%» no significa nada */
+      if (x.res != null && zero(x.n) && (pc || key === "score")) { if (x.res !== 0) M.review.push(`${name}: el PDF da ${raw} con una muestra de 0. Se queda vacío.`); x.res = null; x.raw[0] = ""; }
+      const d = den(x.n), n0 = num(x.n);
+      if (pc && x.res != null && d && n0 != null && Math.abs(100 * n0 / d - x.res) > 1.5) { M.review.push(`${name}: el porcentaje (${raw}) no cuadra con su muestra (${x.n}). Se queda vacío.`); x.res = null; x.raw[0] = ""; }
+      if (x.res != null) k[key] = x; else no.push(name);
+    }
+    /* penalidades: solo si están las dos partes; con una sola, el total saldría falso */
     const pt = find(st, /Resultado/, /Otras/i, /^Penalidad desde/i), po = find(st, /Resultado/, /Otras/i, /^Otras penalidades/i);
-    if (pt || po) k.pen = { res: (pt ? pt.res || 0 : 0) + (po ? po.res || 0 : 0), ref: null, temp: (pt ? pt.temp || 0 : 0) + (po ? po.temp || 0 : 0) };
+    if (pt && po && pt.res != null && po.res != null) k.pen = { res: pt.res + po.res, ref: null, temp: pt.temp != null && po.temp != null ? pt.temp + po.temp : null };
+    else no.push("Penalidades");
     const men = st.sections.find(s => /Mental/.test(s.name));
-    if (men) { const rs = men.groups.flatMap(g => g.rows).map(r => num(r.v[0])).filter(x => x != null); if (rs.length) k.mental = { res: rs.reduce((a, b) => a + b, 0) / rs.length, ref: 6, temp: null }; }
-    const sc = k.score; k.n = sc ? num(sc.n) : null;
+    if (men) { const rows = men.groups.flatMap(g => g.rows), rs = rows.map(r => num(r.v[0])); if (rs.length && rs.every(x => x != null && x >= 0 && x <= 10)) k.mental = { res: rs.reduce((a, b) => a + b, 0) / rs.length, ref: 6, temp: null }; }
+    const n = k.score ? num(k.score.n) : null; k.n = n != null && Number.isInteger(n) && n >= 1 && n <= 40 ? n : null;
+    if (k.score && k.n == null) M.review.push("El PDF no dice claramente cuántas vueltas resume.");
+    M.missing = no;
     return k;
   }
   /* qué es mejor en cada fila: más bajo (golpes, fallos, metros, penalidades) o más alto */
@@ -137,23 +154,45 @@
     lib.GlobalWorkerOptions.workerSrc = "/privado/vendor/pdf.worker.min.mjs";
     return (G.__pdfjs = lib);
   }
+  const MAX_PAGES = 40;
+  const err = (msg, code) => { const e = new Error(msg); e.code = code; return e; };
   async function parse(buf) {
-    const lib = await loadPdfJs();
-    const doc = await lib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;  // copia: pdf.js se queda con el búfer
+    const lib = await loadPdfJs(); let doc;
+    try { doc = await lib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false, verbosity: 0 }).promise; }  // copia: pdf.js se queda con el búfer
+    catch (e) {
+      if (e && e.name === "PasswordException") throw err("Este PDF tiene contraseña. Guárdalo sin contraseña y vuelve a subirlo.", "PASS");
+      throw err("El PDF está dañado o incompleto y no se puede abrir. Descárgalo otra vez de rfegolfstats.es.", "BROKEN");
+    }
+    if (doc.numPages > MAX_PAGES) throw err(`El PDF tiene ${doc.numPages} páginas: no es el «Resumen Estadístico» de un torneo.`, "NOT_RFEG");
     const pages = [];
-    for (let i = 1; i <= Math.min(doc.numPages, 12); i++) {
+    for (let i = 1; i <= doc.numPages; i++) {
       const pg = await doc.getPage(i), tc = await pg.getTextContent();
       pages.push(tc.items.map(o => ({ s: o.str, x: o.transform[4], y: o.transform[5], w: o.width })));
     }
-    const text = pages.flat().map(o => o.s).join(" ");
-    if (!/Resumen Estad[ií]stico/i.test(text) || !/rfegolfstats/i.test(text)) {
-      const e = new Error("Este PDF no parece un «Resumen Estadístico» de RFEG Golf Stats (rfegolfstats.es).");
-      e.notRfeg = true; throw e;
-    }
-    const st = parseItems(pages);
-    if (!st.sections.length) throw new Error("He abierto el PDF pero no encuentro sus tablas de estadísticas.");
-    return { ...st, sum: metrics(st) };
+    return read(pages);
   }
-  G.RFEG = { parse, parseItems, metrics, better, num };
+  /* de los textos con su posición al resultado final, con lo entendido, lo descartado y lo que hay que revisar */
+  function read(pages) {
+    const text = pages.flat().map(o => o.s).join(" ");
+    if (text.replace(/\s/g, "").length < 40) throw err("Este PDF es una foto o un escaneo: no tiene texto que se pueda leer sin riesgo de error. Descarga el original de rfegolfstats.es.", "SCAN");
+    if (!/Resumen\s+Estad[ií]stico/i.test(text) || !/rfegolfstats/i.test(text)) { const e = err("Este PDF no es un «Resumen Estadístico» de RFEG Golf Stats (rfegolfstats.es). De momento es el único PDF que se lee.", "NOT_RFEG"); e.notRfeg = true; throw e; }
+    const st = parseItems(pages), M = { ok: [], drop: [], review: [] };
+    const rows = st.sections.reduce((a, x) => a + x.groups.reduce((b, g) => b + g.rows.length, 0), 0);
+    if (!st.sections.length || !rows) throw err("He abierto el PDF pero no encuentro sus tablas de estadísticas. Puede que la aplicación haya cambiado el formato.", "NO_TABLES");
+    const sum = metrics(st, M);
+    if (!KEYS.some(([k]) => sum[k])) throw err("He encontrado las tablas del PDF, pero ninguna cifra clara. No se guarda nada.", "NO_TABLES");
+    /* resto de celdas: si una casilla no es un número claro, se dice */
+    let odd = 0; st.sections.forEach(s => s.groups.forEach(g => g.rows.forEach(r => { if (r.v[0] && num(r.v[0]) == null) { odd++; r.v[0] = ""; } })));
+    if (odd > M.review.filter(x => /número claro/.test(x)).length) M.review.push(`${odd} casilla${odd > 1 ? "s" : ""} del PDF sin un número claro: se quedan vacías.`);
+    if (st.lost) M.review.push(`${st.lost} valor${st.lost > 1 ? "es" : ""} del PDF fuera de sus columnas: no se usan.`);
+    if (!st.meta.player) M.review.push("El PDF no dice de qué jugadora es.");
+    if (!st.meta.event) M.review.push("El PDF no dice el nombre del torneo. Escríbelo abajo.");
+    if (M.missing.length) M.review.push(`No vienen en el PDF, o no están claros: ${M.missing.join(", ")}. Se quedan vacíos.`);
+    M.ok.push(`${st.sections.length} apartados: ${st.sections.map(x => x.name).join(", ")}.`, `${rows} filas con su resultado, la referencia y su media de la temporada.`);
+    if (st.meta.round) M.ok.push(`Solo es de la vuelta: ${st.meta.round}.`);
+    M.ok.push("Es un resumen de un torneo: se guarda como informe aparte y no se mezcla con las vueltas de los Excel.");
+    return { ...st, sum, info: M.ok, drop: M.drop, review: M.review };
+  }
+  G.RFEG = { parse, read, parseItems, metrics, better, num };
   if (typeof module !== "undefined") module.exports = G.RFEG;
 })(typeof window !== "undefined" ? window : globalThis);
