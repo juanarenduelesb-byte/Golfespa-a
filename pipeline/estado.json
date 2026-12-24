@@ -687,7 +687,11 @@
    "url": "https://media.rfegolf.es/ArticulosDocumentos/CIRCULARES/Circulares%202026/cir6426.pdf"
   },
   "2026-65": null,
-  "2026-66": null,
+  "2026-66": {
+   "s": "Podrán tomar parte en este ranking todas aquellas deportistas mujeres*, mayores de 50 años (a · partir del 1 de enero del año en que cumplan 50 años), de nacionalidad española** y ",
+   "t": "RANKING NACIONAL SENIOR FEMENINO 2027",
+   "url": "https://media.rfegolf.es/ArticulosDocumentos/CIRCULARES/Circulares%202026/cir6626.pdf"
+  },
   "2026-67": null,
   "2026-68": null,
   "2026-69": null,
@@ -697,6 +701,8 @@
    "url": "https://media.rfegolf.es/ArticulosDocumentos/CIRCULARES/Circulares%202026/cir0726.pdf"
   },
   "2026-70": null,
+  "2026-71": null,
+  "2026-72": null,
   "2026-8": {
    "s": "",
    "t": "CAMPEONATO DE ESPAÑA MASCULINO DE PITCH & PUTT",
@@ -716,10 +722,10 @@
  },
  "circ_v": 2,
  "diario": {
-  "circulares": "2026-12-23",
-  "let_indice": "2026-12-23",
-  "ranking_sub18": "2026-12-23",
-  "wagr_torneos": "2026-12-23"
+  "circulares": "2026-12-24",
+  "let_indice": "2026-12-24",
+  "ranking_sub18": "2026-12-24",
+  "wagr_torneos": "2026-12-24"
  },
  "escuelas": {
   "aca": "3900",
